@@ -46,6 +46,9 @@
   let lastChain = [];      // all the tied pieces of that note
   let undoStack = [], redoStack = [];
   let playing = false, playPos = null, countIn = 0;
+  // T-093: the chosen bars ({a, b}: measure ids of the first and last bar clicked, either order;
+  // null = no choice), Loop on or off, and where the bars being played end (beats from their start)
+  let bars = null, loop = false, playTo = null;
   let tempo = 100;
   const remoteFresh = new Map();  // note id -> time it arrived from someone else (shown tinted briefly)
 
@@ -53,7 +56,7 @@
   const tripletOk = () => baseDur === 480 || baseDur === 240 || baseDur === 120;
   const curDur = () => (triplet && tripletOk() ? (baseDur * 2) / 3 : dotted ? baseDur * 1.5 : baseDur);
 
-  // tools: write, select, erase, tie, slur
+  // tools: write, select, erase, tie, slur, bars (T-093: choose bars to play)
   let mode = "write";
   const multi = new Set();   // notes selected besides sel (select tool)
   let selSlur = null;        // id of the selected slur
@@ -701,6 +704,16 @@
     return pts.length ? pts[pts.length - 1][1] : geo.startX;
   }
 
+  // the chosen bars as indexes into the view's measures, low to high; null when none are chosen (or
+  // a chosen bar was removed, by anyone)
+  function barSpan(v) {
+    v = v || lastView;
+    if (!bars || !v) return null;
+    const i = v.measures.findIndex((m) => m.id === bars.a), j = v.measures.findIndex((m) => m.id === bars.b);
+    if (i < 0 || j < 0) return null;
+    return { i0: Math.min(i, j), i1: Math.max(i, j) };
+  }
+
   function cursorValid(v) {
     if (!cursor) return false;
     const m = v.measures.find((x) => x.id === cursor.m);
@@ -718,6 +731,17 @@
       overlay.appendChild(d);
       return d;
     };
+    const span = barSpan();
+    if (span) {
+      // the chosen bars, across both staves of a grand staff
+      for (let i = span.i0; i <= span.i1; i++) {
+        const mv = lastView.measures[i];
+        const g0 = geoOf(mv.id, 0), g1 = geoOf(mv.id, staffCount() - 1);
+        if (!g0 || !g1) continue;
+        const top = g0.stave.getYForLine(0), bottom = g1.stave.getYForLine(4);
+        add("barrange", { left: g0.x + "px", top: top - 16 + "px", width: g0.w + "px", height: bottom - top + 32 + "px" });
+      }
+    }
     if (cursor) {
       const g = geoOf(cursor.m, cursor.s);
       if (g) {
@@ -1206,23 +1230,45 @@
   // ---------------------------------------------------------------------------
   function startPlay() {
     if (!host || !lastView || !lastView.measures.length) return;
-    const from = (cursor && measureOf(cursor.m)) || lastView.measures[0];
+    // T-093: the chosen bars only, or from the selected bar to the end
+    const ms = lastView.measures, span = barSpan();
+    const from = span ? ms[span.i0] : (cursor && measureOf(cursor.m)) || ms[0];
+    const last = span ? ms[span.i1] : ms[ms.length - 1];
+    const to = last.beat + last.len / S.PPQ;
+    // Loop: over and over with a 1-bar break between (owner 2026-11-28). The break is one bar of the
+    // bars' time signature, so the bars have to share one, and every pass starts on a bar line.
+    let gap = 0;
+    if (loop) {
+      const one = ms.slice(from.index, last.index + 1).every((m) => m.time[0] === from.time[0] && m.time[1] === from.time[1]);
+      if (!one) { flash("Loop needs bars in one time signature. Choose fewer bars."); return; }
+      gap = from.len / S.PPQ;
+    }
     const evs = S.playEvents(lastView)
-      .filter((e) => e.beat >= from.beat - 1e-9)
-      .map((e) => [+(e.beat - from.beat).toFixed(6), +S.soundingLength(e).toFixed(6), e.midi])
-      .filter((e) => e[2] >= 0 && e[2] <= 127);
+      .filter((e) => e.beat >= from.beat - 1e-9 && e.beat < to - 1e-9)
+      // a note held past the last chosen bar stops at its bar line
+      .map((e) => [+(e.beat - from.beat).toFixed(6), +Math.min(S.soundingLength(e), to - e.beat).toFixed(6), e.midi])
+      .filter((e) => e[1] > 0 && e[2] >= 0 && e[2] <= 127);
     const quarters = (from.time[0] * 4) / from.time[1];
     send({
-      t: "play", events: evs.slice(0, 20000), end: lastView.totalBeats - from.beat,
+      t: "play", events: evs.slice(0, 20000), end: to - from.beat,
       bpb: Number.isInteger(quarters) ? quarters : 0, click: $("#click").getAttribute("aria-pressed") === "true",
       program: 0,   // piano (the sound picker is gone for now, owner 2026-11-17)
+      loop: gap,
     });
+    playTo = to - from.beat;
     playFrom = from.beat;
     playing = true;
     playPos = null;
     syncPlayButton();
   }
   let playFrom = 0;
+  // T-093: Loop on or off. While the bars play, they start again with the new choice.
+  function toggleLoop() {
+    loop = !loop;
+    if (playing && !rec) startPlay();
+    render();
+    updateStatus();
+  }
   function stopPlay() {
     send({ t: "stop" });
     if (rec) finishRecord(playPos !== null ? playPos - playFrom : rec.last);
@@ -1287,6 +1333,12 @@
     $("#stacc").disabled = ids.length === 0;
     $("#stacc").setAttribute("aria-pressed", String(ids.length > 0 && ids.every((id) => state.notes[id].st)));
     $("#delBar").disabled = !m;
+    // T-093: the chosen bars and Loop
+    if (bars && !barSpan(v)) bars = null;
+    const span = barSpan(v);
+    $("#barsInfo").textContent = !span ? "All bars" : span.i0 === span.i1 ? "Bar " + (span.i0 + 1) : "Bars " + (span.i0 + 1) + "\u2013" + (span.i1 + 1);
+    $("#clearBars").disabled = !span;
+    $("#loop").setAttribute("aria-pressed", String(loop));
     document.querySelectorAll("[data-alt]").forEach((b) => (b.disabled = !selectedNote()));
   }
 
@@ -1298,6 +1350,7 @@
     else s = "Waiting for the others";
     if (playing && countIn > 0) s = "Count-in…";
     else if (rec) s = "● Recording — play now";
+    else if (playing && loop && playTo !== null) s = playPos === null ? "Break: in again next bar" : "On repeat";
     $("#status").textContent = s;
   }
   setInterval(updateStatus, 2000);
@@ -1395,6 +1448,8 @@
       b.setAttribute("aria-pressed", String(b.getAttribute("aria-pressed") !== "true"));
     });
     $("#play").addEventListener("click", () => (playing ? stopPlay() : startPlay()));
+    $("#loop").addEventListener("click", toggleLoop);
+    $("#clearBars").addEventListener("click", () => { bars = null; render(); });
     $("#helpBtn").addEventListener("click", () => {
       const open = $("#help").hidden;
       $("#help").hidden = !open;
@@ -1869,6 +1924,7 @@
     if (!from) return;
     const quarters = (from.time[0] * 4) / from.time[1];
     rec = { fromBeat: from.beat, fromId: from.id, held: new Map(), notes: [], last: 0 };
+    playTo = null;   // recording runs on past the end
     send({ t: "record", countIn: +$("#countIn").value, bpb: Number.isInteger(quarters) ? quarters : 0 });
     playFrom = from.beat;
     playing = true;
@@ -2006,6 +2062,16 @@
       return;
     }
     e.preventDefault();
+    if (mode === "bars") {
+      // T-093: click a bar to choose it; drag, or Shift+click another bar, to choose the bars between
+      if (!h) return;
+      bars = e.shiftKey && bars ? { a: bars.a, b: h.geo.id } : { a: h.geo.id, b: h.geo.id };
+      cursor = { m: h.geo.id, t: 0, s: h.geo.s };
+      drag = { type: "bars" };
+      scoreEl.setPointerCapture(e.pointerId);
+      render();
+      return;
+    }
     if (mode === "select") {
       selSlur = null;
       if (h && h.near) {
@@ -2063,6 +2129,11 @@
       return;
     }
     if (drag.type === "box") { drag.x1 = pt.x; drag.y1 = pt.y; drawOverlay(); return; }
+    if (drag.type === "bars") {
+      const h = hit(e);
+      if (h && bars && h.geo.id !== bars.b) { bars = { a: bars.a, b: h.geo.id }; render(); }
+      return;
+    }
     if (drag.type === "erase") { eraseAt(e); return; }
     if (drag.type === "tie") {
       drag.x1 = pt.x; drag.y1 = pt.y;
@@ -2117,6 +2188,7 @@
     if (!drag) return;
     const d = drag;
     drag = null;
+    if (d.type === "bars") { render(); return; }
     if (d.type === "box") {
       const x0 = Math.min(d.x0, d.x1), x1 = Math.max(d.x0, d.x1), y0 = Math.min(d.y0, d.y1), y1 = Math.max(d.y0, d.y1);
       if (x1 - x0 > 4 || y1 - y0 > 4) {
@@ -2231,7 +2303,8 @@
     if (k === "+") { if (!(sel && sel.entry && tieOnward())) toggleTie(); return; }
     if (k === " ") { e.preventDefault(); playing ? stopPlay() : startPlay(); return; }
     if (k === "S" && e.shiftKey) { toggleStaccato(); return; }
-    const modeKeys = { w: "write", v: "select", x: "erase", t: "tie", s: "slur" };
+    if (k === "l" || k === "L") { toggleLoop(); return; }
+    const modeKeys = { w: "write", v: "select", x: "erase", t: "tie", s: "slur", m: "bars", M: "bars" };
     if (modeKeys[k]) { setMode(modeKeys[k]); return; }
     if (k === "n" || k === "N") { midiWrite = !midiWrite; render(); return; }
     if (k === "Delete") { e.preventDefault(); deleteHere(); return; }
@@ -2364,7 +2437,9 @@
             if (playing) { playing = false; playPos = null; syncPlayButton(); updateStatus(); }
           } else {
             playing = true;
-            playPos = m.beat >= 0 ? m.beat + playFrom : null;
+            const wasBreak = playPos === null;
+            playPos = m.beat >= 0 && (playTo === null || m.beat < playTo - 1e-6) ? m.beat + playFrom : null;
+            if (loop && wasBreak !== (playPos === null)) updateStatus();   // into or out of the break (T-093)
             syncPlayButton();
           }
           drawOverlay();

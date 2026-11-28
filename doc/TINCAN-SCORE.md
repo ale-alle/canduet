@@ -38,6 +38,13 @@ One staff of music that everyone in the lesson writes in together, played on eac
 - **Play** (**Space**):
   - Plays from the selected bar. With **Click** on, the metronome starts with its count-in and the music starts after it. If the metronome is already going, the music starts at the next bar.
   - Playback follows the metronome's tempo as it changes. It stops at the end, and switches the metronome off again if Play switched it on.
+- **Choosing bars and looping them** (T-093, owner 2026-11-28):
+  - **Bars** tool (**M**): click a bar to choose it; drag across bars, or Shift+click another bar, to choose the bars between. They show tinted purple, and the bar shows "Bar 2" or "Bars 2–5". **✕** forgets them.
+  - With bars chosen, **Play** plays only those bars and stops at the end of the last one (a note held past it stops at its bar line). With none chosen, Play works as before: from the selected bar to the end.
+  - **Loop** (**L**): the bars play over and over, with a **1-bar break** between repeats, until Stop. The count-in comes only before the first pass; the metronome keeps clicking through the break, so you come back in on time. The break is one bar of the bars' time signature, so looped bars must share one (otherwise a message asks for fewer bars). Switching Loop on or off while playing starts the bars again with the new choice. The status says "On repeat" or "Break: in again next bar".
+  - Timing: the repeats are scheduled on the audio thread on the metronome's clock (`ScoreSchedule` with a loop gap), so every pass starts on the exact sample, however long it loops.
+  - Each computer plays its own sound, as before: one person can loop bars 5–8 while the other listens.
+- **Playback lights the instruments** (T-093): while the Tools keyboard or fretboards are open, the notes the score plays light up in **purple** (`NoteSource::Score`), with "Score" in the legend. Playing along on the right key shows your colour with a purple band at the bottom. Score notes stay on this computer: they're never shared with Share my keys, never written into the score by Write from keys, and don't change the "last note" label.
 - **New**, **Open…**, **Save…** (Ctrl+S): New and Open replace the score for everyone (Undo brings it back). Save writes `<title>.score.json`, CanDuet's own file, to open again here.
 - **MusicXML…** exports `<title>.musicxml`, the standard file that MuseScore, Sibelius, Dorico, Finale and Guitar Pro open.
   - MusicXML 4.0, one part. A piano score is one part with two staves.
@@ -134,6 +141,7 @@ One staff of music that everyone in the lesson writes in together, played on eac
 ## Tests
 - `node --test score-page/tests/score-notation.test.js`: rests for each time signature, tied pieces, where triplet groups start, triplet rests and playback.
 - `node --test score-page/tests/score-model.test.js`: 14 tests. Convergence in any order over 30 shuffles, tombstones, last writer wins, reset, repair by snapshot, hostile input, limits, rests, playback events with ties, files.
+- `TinCanTests`, loop checks (T-093): 100 passes of one 4/4 bar with a 1-bar break at 113 bpm / 44.1 kHz in blocks of 64, 333, 512 and 4096: every pass within one sample of k × 8 beats, all blocks agree, nothing sounds in the breaks, a loop never finishes by itself; one-sample blocks after a count-in; a note held to the end stops before it starts again; no loop for a missing, negative or sub-beat pass; the position within the pass.
 - `TinCanTests`, new score checks:
   - timing at sample accuracy, the same in any block size
   - a repeated note restarting, and the count-in

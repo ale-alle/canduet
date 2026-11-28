@@ -18,6 +18,7 @@ Colour NoteColours::forNote(const NoteState & state, int note)
     if (state.isSounding(note, NoteSource::Midi)) c = midi();
     else if (state.isSounding(note, NoteSource::Local)) c = local();
     else if (state.isSounding(note, NoteSource::Remote)) c = remote();
+    else if (state.isSounding(note, NoteSource::Score)) c = score();
     else return Colours::transparentBlack;
     return state.isSustainedOnly(note) ? c.withAlpha(0.45f) : c;
 }
@@ -80,6 +81,12 @@ void KeyboardView::drawWhiteNote(int note, Graphics & g, juce::Rectangle<float> 
         if (mine && notes.isSounding(note, NoteSource::Remote)) {
             g.setColour(NoteColours::remote());
             g.fillRect(area.withHeight(area.getHeight() * 0.25f));
+        }
+        // playing along with the score on the right key: a purple band at the bottom (T-093)
+        bool other = mine || notes.isSounding(note, NoteSource::Remote);
+        if (other && notes.isSounding(note, NoteSource::Score)) {
+            g.setColour(NoteColours::score());
+            g.fillRect(area.withTop(area.getBottom() - area.getHeight() * 0.25f));
         }
     }
     MidiKeyboardComponent::drawWhiteNote(note, g, area, false, isOver, lineColour,
@@ -629,6 +636,7 @@ void InstrumentPanel::paint(Graphics & g)
         { NoteColours::midi(), TRANS("MIDI input") },
         { NoteColours::local(), TRANS("Mouse") },
         { NoteColours::remote(), noteShare.getRemoteName().isNotEmpty() ? noteShare.getRemoteName() : TRANS("Shared keys") },
+        { NoteColours::score(), TRANS("Score") },
         { NoteColours::midi().withAlpha(0.45f), TRANS("Held by pedal") },
     };
     Font font(12.0f);
@@ -700,7 +708,7 @@ void InstrumentPanel::resized()
     r.removeFromTop(4);
 
     auto status = r.removeFromBottom(20);
-    legendArea = status.removeFromRight(jmin(360, status.getWidth()));
+    legendArea = status.removeFromRight(jmin(440, status.getWidth()));   // T-093: room for Score
     r.removeFromBottom(4);
 
     // The keyboard keeps a real piano's proportions and one key size for every range: the size at
@@ -827,7 +835,8 @@ void InstrumentPanel::notesArrived(const std::vector<NoteEvent> & events)
 {
     for (auto & ev : events) {
         notes.apply(ev);
-        if (ev.type == NoteEvent::NoteOn && ev.source != NoteSource::Remote) lastNote = ev.note;
+        // the last note is what you played, not the other person or the score (T-093)
+        if (ev.type == NoteEvent::NoteOn && (ev.source == NoteSource::Midi || ev.source == NoteSource::Local)) lastNote = ev.note;
     }
     notesChanged();
 }

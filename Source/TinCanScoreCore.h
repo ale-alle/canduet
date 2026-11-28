@@ -31,8 +31,11 @@ public:
         bool on = false;
     };
 
-    // message thread, before handing the schedule to the audio thread; sorts and checks the notes
-    void setNotes(std::vector<ScoreNote> notes, double endBeat);
+    // message thread, before handing the schedule to the audio thread; sorts and checks the notes.
+    // loopGap > 0 (T-093): play the notes over and over, with loopGap beats of silence after each
+    // pass, so a pass starts every endBeat + loopGap beats until stopped (the 1-bar break between
+    // repeats of the chosen bars). 0 plays once.
+    void setNotes(std::vector<ScoreNote> notes, double endBeat, double loopGap = 0.0);
 
     void rewind();
 
@@ -43,16 +46,26 @@ public:
     // offs for every sounding note, at offset 0; returns how many were written
     int releaseAll(Event * out, int max);
 
-    bool finished(double beat) const { return beat >= endBeat && held.empty(); }
+    // a loop never finishes by itself
+    bool finished(double beat) const { return loopPeriod <= 0.0 && beat >= endBeat && held.empty(); }
     double getEndBeat() const { return endBeat; }
     size_t size() const { return notes.size(); }
 
+    bool isLooping() const { return loopPeriod > 0.0; }
+    double getLoopPeriod() const { return loopPeriod; }   // endBeat + loopGap, or 0
+    // a beat of the whole run as a beat of the current pass (the beat itself when not looping)
+    double beatInPass(double beat) const { return beat - passStart; }
+
 private:
+    int processPass(double b0, double b1, int nframes, Event * out, int max);
+
     struct Held { double end; int midi; };
     std::vector<ScoreNote> notes;
     std::vector<Held> held;
     size_t next = 0;
     double endBeat = 0.0;
+    double loopPeriod = 0.0;   // 0: no loop
+    double passStart = 0.0;    // where the current pass began (audio thread)
 };
 
 // Where score beat 0 falls on the metronome's beat count (its position counts the count-in from 0):

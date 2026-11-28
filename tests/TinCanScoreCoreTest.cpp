@@ -133,10 +133,121 @@ void testTempoWire()
     CHECK(!TempoWire::newer(2, "Ann", 2, "Ann"));
 }
 
+// T-093: chosen bars on repeat with a 1-bar break. Every pass must start exactly one period after
+// the last (no drift, whatever the block size), each note must stop before it starts again, and a
+// loop never finishes by itself.
+void testScheduleLoopEveryPassOnTime()
+{
+    // one bar of 4/4 (4 beats) and a 1-bar break: a pass every 8 beats. 113 bpm at 44.1 kHz gives
+    // a period that isn't a whole number of samples, so rounding errors would show up.
+    const double bpm = 113.0, rate = 44100.0, period = 8.0;
+    const double samplesPerBeat = rate * 60.0 / bpm;
+    std::vector<ScoreNote> bar = { { 0.0, 1.0, 60 }, { 1.0, 1.0, 62 }, { 2.0, 1.0, 64 }, { 3.0, 1.0, 65 } };
+    const int passes = 100;
+    const long total = (long) std::ceil(passes * period * samplesPerBeat) - 10;   // just before pass 101
+    std::vector<std::vector<long>> startsPerBlock;
+    for (int block : { 64, 333, 512, 4096 }) {
+        ScoreSchedule s;
+        s.setNotes(bar, 4.0, 4.0);
+        CHECK(s.isLooping());
+        CHECK(s.getLoopPeriod() == period);
+        auto hits = runSchedule(s, 0.0, bpm, rate, block, total);
+        std::vector<long> starts;
+        int ons = 0, offs = 0;
+        for (auto & h : hits) {
+            (h.on ? ons : offs)++;
+            if (h.on && h.midi == 60) starts.push_back(h.sample);
+        }
+        CHECK((int) starts.size() == passes);
+        CHECK(ons == 4 * passes);
+        CHECK(offs == 4 * passes);
+        // each pass starts on the sample nearest k * period beats
+        long worst = 0;
+        for (size_t k = 0; k < starts.size(); ++k) {
+            long ideal = (long) std::floor(k * period * samplesPerBeat + 0.5);
+            worst = std::max(worst, std::labs(starts[k] - ideal));
+        }
+        CHECK(worst <= 1);
+        // nothing sounds in the break: no event between beat 4 and beat 8 of any pass
+        for (auto & h : hits) {
+            double inPass = std::fmod(h.sample / samplesPerBeat, period);
+            CHECK(inPass < 4.0 + 0.01 || inPass > period - 0.01);
+        }
+        CHECK(!s.finished(1.0e6));
+        startsPerBlock.push_back(starts);
+    }
+    // the block size never moves a pass by more than a sample
+    for (size_t b = 1; b < startsPerBlock.size(); ++b) {
+        CHECK(startsPerBlock[b].size() == startsPerBlock[0].size());
+        for (size_t k = 0; k < startsPerBlock[b].size() && k < startsPerBlock[0].size(); ++k)
+            CHECK(std::labs(startsPerBlock[b][k] - startsPerBlock[0][k]) <= 1);
+    }
+}
+
+void testScheduleLoopSampleBlocksAndCountIn()
+{
+    // one-sample blocks, after a 4-beat count-in: 60 bpm at 1 kHz, 1000 samples a beat.
+    // A 3/4 bar (3 beats) with a 1-bar break of 3 beats: passes start at 4000, 10000, 16000.
+    ScoreSchedule s;
+    s.setNotes({ { 0.0, 3.0, 67 } }, 3.0, 3.0);
+    auto hits = runSchedule(s, -4.0, 60.0, 1000.0, 1, 20000);
+    CHECK(hits.size() == 6);
+    if (hits.size() == 6) {
+        CHECK(hits[0].on && hits[0].sample == 4000);
+        CHECK(!hits[1].on && hits[1].sample == 7000);
+        CHECK(hits[2].on && hits[2].sample == 10000);
+        CHECK(!hits[3].on && hits[3].sample == 13000);
+        CHECK(hits[4].on && hits[4].sample == 16000);
+        CHECK(!hits[5].on && hits[5].sample == 19000);
+    }
+}
+
+void testScheduleLoopNoteEndsBeforeItRestarts()
+{
+    // A note held to the very end of the bars, no break (the smallest gap a caller can ask for is
+    // tiny): its off comes before the next pass's on at the same sample, and nothing sticks.
+    ScoreSchedule s;
+    s.setNotes({ { 0.0, 2.0, 60 } }, 2.0, 1.0e-9);
+    auto hits = runSchedule(s, 0.0, 60.0, 1000.0, 256, 6500);
+    // ons at 0, 2000, 4000, 6000; offs at 2000, 4000, 6000
+    CHECK(hits.size() == 7);
+    for (size_t i = 0; i + 1 < hits.size(); ++i) {
+        if (!hits[i].on) CHECK(hits[i + 1].on && hits[i + 1].sample == hits[i].sample);
+    }
+    // what's still sounding is released when playback stops
+    ScoreSchedule::Event ev[4];
+    CHECK(s.releaseAll(ev, 4) == 1);
+}
+
+void testScheduleLoopOffAndLimits()
+{
+    ScoreSchedule s;
+    s.setNotes({ { 0.0, 1.0, 60 } }, 4.0);            // no gap: plays once
+    CHECK(!s.isLooping());
+    CHECK(s.finished(4.0));
+    s.setNotes({ { 0.0, 0.25, 60 } }, 0.25, 0.25);     // a pass shorter than a beat: refused, plays once
+    CHECK(!s.isLooping());
+    s.setNotes({ { 0.0, 1.0, 60 } }, 4.0, NAN);
+    CHECK(!s.isLooping());
+    s.setNotes({ { 0.0, 1.0, 60 } }, 4.0, -4.0);
+    CHECK(!s.isLooping());
+    // the current pass's own beats
+    s.setNotes({ { 0.0, 1.0, 60 } }, 4.0, 4.0);
+    ScoreSchedule::Event ev[16];
+    s.process(0.0, 8.5, 100, ev, 16);   // one big block crossing into pass 2
+    CHECK(std::fabs(s.beatInPass(8.5) - 0.5) < 1e-9);
+    s.rewind();
+    CHECK(s.beatInPass(8.5) == 8.5);
+}
+
 }
 
 void runScoreCoreTests()
 {
+    testScheduleLoopEveryPassOnTime();
+    testScheduleLoopSampleBlocksAndCountIn();
+    testScheduleLoopNoteEndsBeforeItRestarts();
+    testScheduleLoopOffAndLimits();
     testScheduleTiming();
     testScheduleSameBlockSizesAgree();
     testScheduleRepeatedNoteAndCountIn();

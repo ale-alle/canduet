@@ -5,6 +5,7 @@
 
 #include "JuceHeader.h"
 #include "TinCanScoreCore.h"
+#include "TinCanNotes.h"
 
 #include <atomic>
 
@@ -32,10 +33,12 @@ public:
 
     // program: General MIDI number (0 piano, 25 steel guitar, 33 bass). followMetronome: start with
     // the metronome (it must be switched on by the caller); otherwise start straight away.
-    void play(std::vector<ScoreNote> notes, double endBeat, int program, bool followMetronome);
+    // loopGap > 0 (T-093): repeat until stopped, with that many beats of silence between passes.
+    void play(std::vector<ScoreNote> notes, double endBeat, int program, bool followMetronome, double loopGap = 0.0);
     void stop();
 
-    // score position in beats (negative during the count-in), and whether it's still going
+    // score position in beats (negative during the count-in), and whether it's still going. When
+    // looping, the position in the current pass (it goes past the end during the break)
     double getPosition() const { return position.load(); }
     bool isPlaying() const { return playing.load(); }
 
@@ -47,6 +50,11 @@ public:
     // this block: whether it's running on its own clock, its beat count and count-in left.
     void process(AudioBuffer<float> & out, int numChannels, int numSamples, double tempo,
                  bool metronomeRunning, double metronomeBeat, double countInRemaining, int beatsPerBar);
+
+    // audio thread, straight after process() (T-093): the notes that block started and stopped, as
+    // NoteSource::Score events for the instrument views; a Reset first when playback stopped or
+    // started again. Returns how many were written; the next block starts afresh.
+    int takeLitNotes(NoteEvent * out, int max);
 
     // the score beat at a sample of the coming block (for stamping MIDI notes while recording);
     // -1e9 when nothing is playing or the start isn't known yet
@@ -96,6 +104,14 @@ private:
     MidiBuffer midi;
     AudioBuffer<float> pluginBuffer;
     int64 tailSamples = 0;
+
+    // notes played in the last block, for takeLitNotes (audio thread only), and a reset asked for
+    // by either thread
+    static constexpr int MaxLit = 256;
+    NoteEvent lit[MaxLit];
+    int litCount = 0;
+    std::atomic<bool> litReset { false };
+    void light(int note, bool on);
 
     std::atomic<double> position { 0.0 };
     std::atomic<bool> playing { false };

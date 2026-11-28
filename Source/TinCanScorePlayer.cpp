@@ -55,7 +55,7 @@ bool ScorePlayer::load()
     return true;
 }
 
-void ScorePlayer::play(std::vector<ScoreNote> notes, double endBeat, int program, bool followMetronome)
+void ScorePlayer::play(std::vector<ScoreNote> notes, double endBeat, int program, bool followMetronome, double loopGap)
 {
     // a VST3 instrument plays without the SoundFont (T-086)
     const bool sf = load();
@@ -63,7 +63,7 @@ void ScorePlayer::play(std::vector<ScoreNote> notes, double endBeat, int program
     int index = sf ? tsf_get_presetindex(synth, 0, jlimit(0, 127, program)) : 0;
     if (sf && index < 0) index = tsf_get_presetindex(synth, 0, 0);
     ScoreSchedule s;
-    s.setNotes(std::move(notes), endBeat);
+    s.setNotes(std::move(notes), endBeat, loopGap);
     {
         const SpinLock::ScopedLockType sl(lock);
         request.pending = true;
@@ -144,11 +144,37 @@ std::unique_ptr<AudioPluginInstance> ScorePlayer::setInstrument(std::unique_ptr<
             // the notes that were sounding stop; playback carries on with the new sound
             ScoreSchedule::Event events[256];
             schedule.releaseAll(events, 256);
+            litReset = true;
         }
         if (synth) tsf_note_off_all(synth);
     }
     if (next) next->releaseResources();
     return next;
+}
+
+void ScorePlayer::light(int note, bool on)
+{
+    if (litCount >= MaxLit) return;
+    NoteEvent & ev = lit[litCount++];
+    ev = NoteEvent();
+    ev.type = on ? NoteEvent::NoteOn : NoteEvent::NoteOff;
+    ev.note = (uint8_t) jlimit(0, 127, note);
+    ev.value = on ? (uint8_t) 96 : (uint8_t) 0;
+    ev.source = NoteSource::Score;
+}
+
+int ScorePlayer::takeLitNotes(NoteEvent * out, int max)
+{
+    int count = 0;
+    if (litReset.exchange(false) && max > 0) {
+        NoteEvent reset;
+        reset.type = NoteEvent::Reset;
+        reset.source = NoteSource::Score;
+        out[count++] = reset;
+    }
+    for (int i = 0; i < litCount && count < max; ++i) out[count++] = lit[i];
+    litCount = 0;
+    return count;
 }
 
 void ScorePlayer::noteOn(int note, int offset)
@@ -196,6 +222,7 @@ void ScorePlayer::renderTo(float * L, float * R, int from, int count)
 void ScorePlayer::process(AudioBuffer<float> & out, int numChannels, int numSamples, double tempo,
                           bool metronomeRunning, double metronomeBeat, double countInRemaining, int beatsPerBar)
 {
+    litCount = 0;
     const SpinLock::ScopedTryLockType sl(lock);
     if (!sl.isLocked() || (!synth && !instrument) || numChannels < 1 || numSamples <= 0) return;
 
@@ -205,6 +232,7 @@ void ScorePlayer::process(AudioBuffer<float> & out, int numChannels, int numSamp
         request.pending = false;
         int n = schedule.releaseAll(events, 256);
         for (int i = 0; i < n; ++i) noteOff(events[i].midi, 0);
+        litReset = true;   // the instrument views drop the old notes
         if (request.stop) {
             active = false;
         }
@@ -255,9 +283,13 @@ void ScorePlayer::process(AudioBuffer<float> & out, int numChannels, int numSamp
 
     const double b1 = b0 + numSamples * beatsPerSample;
     ownBeat = b1;
-    position = b0;
 
     int n = schedule.process(b0, b1, numSamples, events, 256);
+    // a loop (T-093) reports where it is in the current pass; a pass that starts inside this block
+    // shows as its start rather than a moment before it
+    if (schedule.isLooping() && b0 >= 0.0) position = jmax(0.0, schedule.beatInPass(b0));
+    else position = b0;
+    for (int i = 0; i < n; ++i) light(events[i].midi, events[i].on);
     if (instrument) {
         for (int i = 0; i < n; ++i) {
             if (events[i].on) noteOn(events[i].midi, events[i].offset);

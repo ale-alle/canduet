@@ -10,7 +10,7 @@
 
 namespace TinCan {
 
-void ScoreSchedule::setNotes(std::vector<ScoreNote> in, double end)
+void ScoreSchedule::setNotes(std::vector<ScoreNote> in, double end, double loopGap)
 {
     notes.clear();
     for (const auto & n : in) {
@@ -24,15 +24,47 @@ void ScoreSchedule::setNotes(std::vector<ScoreNote> in, double end)
     held.clear();
     held.reserve(notes.size() + 1);
     next = 0;
+    passStart = 0.0;
+    // a loop needs something to repeat and a pass of at least a beat, so it can't spin in one block
+    loopPeriod = (std::isfinite(loopGap) && loopGap > 0.0 && endBeat + loopGap >= 1.0) ? endBeat + loopGap : 0.0;
 }
 
 void ScoreSchedule::rewind()
 {
     held.clear();
     next = 0;
+    passStart = 0.0;
 }
 
 int ScoreSchedule::process(double b0, double b1, int nframes, Event * out, int max)
+{
+    if (loopPeriod <= 0.0) return processPass(b0, b1, nframes, out, max);
+    if (nframes <= 0 || b1 <= b0 || max <= 0) return 0;
+    const double samplesPerBeat = nframes / (b1 - b0);
+    const double half = 0.5 / samplesPerBeat;
+    int count = 0;
+    // A pass starts every loopPeriod beats. Each pass is played in its own beats (0 = its start);
+    // when the next pass starts inside this block (same nearest-sample rule as the notes), whatever
+    // still sounds stops there and the notes start again from the top, all in this one block.
+    // Every note ends by endBeat < loopPeriod, so nothing normally sounds at that point.
+    for (int guard = 0; guard < 8 && count < max; ++guard) {
+        count += processPass(b0 - passStart, b1 - passStart, nframes, out + count, max - count);
+        const double nextPass = passStart + loopPeriod;
+        if (nextPass >= b1 - half) break;
+        int at = (int) std::floor((nextPass - (b0 - half)) * samplesPerBeat);
+        at = std::min(std::max(at, 0), nframes - 1);
+        for (const auto & h : held) {
+            if (count >= max) break;
+            out[count++] = { at, h.midi, false };
+        }
+        held.clear();
+        next = 0;
+        passStart = nextPass;
+    }
+    return count;
+}
+
+int ScoreSchedule::processPass(double b0, double b1, int nframes, Event * out, int max)
 {
     if (nframes <= 0 || b1 <= b0 || max <= 0) return 0;
     const double samplesPerBeat = nframes / (b1 - b0);

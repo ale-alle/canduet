@@ -26,6 +26,7 @@ struct NoteColours
     static Colour midi()  { return Colour(0xff47b0f8); }  // from the MIDI input
     static Colour local() { return Colour(0xfff0a030); }  // played with the mouse
     static Colour remote() { return Colour(0xffff6b70); } // the other person's keys (T-074), the light string red
+    static Colour score()  { return Colour(0xffb38cff); } // the score playing back (T-093), purple (owner 2026-11-28)
 
     // fill for a sounding note, or transparent if silent; sustained-only notes are paler
     static Colour forNote(const NoteState & state, int note);

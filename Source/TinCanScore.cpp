@@ -265,6 +265,9 @@ void ScoreWindow::play(const var & m)
     int program = jlimit(0, 127, (int) m.getProperty("program", var(0)));
     bool click = m.getProperty("click", var(true));
     int bpb = (int) m.getProperty("bpb", var(0));
+    // T-093: the chosen bars on repeat, this many beats of break between passes (one bar: 0.25-16)
+    double loopGap = m.getProperty("loop", var(0.0));
+    if (!std::isfinite(loopGap) || loopGap < 0.25 || loopGap > 16.0) loopGap = 0.0;
 
     if (click) {
         // the bar length the score starts in (whole quarter notes only), then the metronome on
@@ -277,7 +280,7 @@ void ScoreWindow::play(const var & m)
             turnedMetronomeOn = true;
         }
     }
-    player.play(std::move(notes), end, program, click);
+    player.play(std::move(notes), end, program, click, loopGap);
     wasPlaying = true;
 }
 

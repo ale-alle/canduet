@@ -17,9 +17,11 @@
 namespace TinCan {
 
 // who played a note: an external MIDI input (keyboard, or another app through a loopback port),
-// the mouse on the on-screen instrument, or the other person in the lesson (T-074, NoteWire below)
-enum class NoteSource : uint8_t { Midi = 0, Local = 1, Remote = 2 };
-constexpr int NumNoteSources = 3;
+// the mouse on the on-screen instrument, the other person in the lesson (T-074, NoteWire below),
+// or the score playing back on this computer (T-093). Score notes only light this computer's
+// instrument: they're never shared, and never written into the score.
+enum class NoteSource : uint8_t { Midi = 0, Local = 1, Remote = 2, Score = 3 };
+constexpr int NumNoteSources = 4;
 
 struct NoteEvent
 {

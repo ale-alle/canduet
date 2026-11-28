@@ -180,6 +180,9 @@ void NoteShare::timerCallback()
     NoteEvent ev;
     while (tapOn && local.size() < 1024 && processor.popNoteEvent(ev)) {
         local.push_back(ev);
+        // the score's playback (T-093) lights this computer's instrument only: the others play
+        // the score on their own computers
+        if (ev.source == NoteSource::Score) continue;
         mine.apply(ev);
         if (sharing && pending.size() < 1024) pending.push_back(ev);
     }
