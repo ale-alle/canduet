@@ -240,10 +240,47 @@ void testScheduleLoopOffAndLimits()
     CHECK(s.beatInPass(8.5) == 8.5);
 }
 
+void testScheduleLoopBoundariesAndJumps()
+{
+    // a block that starts exactly on a pass boundary: the pass's first note is at offset 0 of it
+    {
+        ScoreSchedule s;
+        s.setNotes({ { 0.0, 1.0, 60 } }, 4.0, 4.0);   // a pass every 8 beats
+        ScoreSchedule::Event ev[16];
+        s.process(0.0, 4.0, 4000, ev, 16);           // 1000 samples a beat
+        s.process(4.0, 8.0, 4000, ev, 16);           // the break
+        int c = s.process(8.0, 9.0, 1000, ev, 16);
+        CHECK(c == 1 && ev[0].on && ev[0].midi == 60 && ev[0].offset == 0);
+    }
+    // the player falls far behind (a block of 100 passes): it catches up without a burst of the
+    // passes it skipped, and the pass after the jump still starts on its sample
+    {
+        ScoreSchedule s;
+        s.setNotes({ { 0.0, 1.0, 60 }, { 2.0, 1.0, 64 } }, 4.0, 4.0);
+        ScoreSchedule::Event ev[64];
+        int first = s.process(0.0, 800.5, 1000, ev, 64);
+        CHECK(first <= 64);
+        int ons = 0;
+        // then normal blocks of a quarter beat: at most the notes of the current pass come out
+        std::vector<Hit> later;
+        double b = 800.5;
+        for (int k = 0; k < 200; ++k, b += 0.25) {
+            int c = s.process(b, b + 0.25, 250, ev, 64);
+            for (int i = 0; i < c; ++i) { if (ev[i].on) ++ons; later.push_back({ (long) std::lround((b - 800.5) * 1000) + ev[i].offset, ev[i].midi, ev[i].on }); }
+        }
+        // 50 beats later: passes start at 808, 816, ... 848 -> 6 passes, 2 notes each
+        CHECK(ons == 12);
+        long firstOn = -1;
+        for (auto & h : later) if (h.on && h.midi == 60) { firstOn = h.sample; break; }
+        CHECK(firstOn == 7500);   // beat 808
+    }
+}
+
 }
 
 void runScoreCoreTests()
 {
+    testScheduleLoopBoundariesAndJumps();
     testScheduleLoopEveryPassOnTime();
     testScheduleLoopSampleBlocksAndCountIn();
     testScheduleLoopNoteEndsBeforeItRestarts();

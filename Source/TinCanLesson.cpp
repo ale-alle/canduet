@@ -881,6 +881,7 @@ void LessonView::notesArrived(const std::vector<NoteEvent> & events)
         Array<var> list;
         for (size_t k = i; k < events.size() && k < i + 256; ++k) {
             const auto & ev = events[k];
+            if (ev.source == NoteSource::Score) continue;   // the score's own playback (T-093): the page ignores it
             Array<var> e;
             e.add((int) ev.type); e.add((int) ev.channel); e.add((int) ev.note); e.add((int) ev.value); e.add((int) ev.source);
             list.add(var(e));

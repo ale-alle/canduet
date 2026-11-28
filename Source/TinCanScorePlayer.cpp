@@ -144,7 +144,7 @@ std::unique_ptr<AudioPluginInstance> ScorePlayer::setInstrument(std::unique_ptr<
             // the notes that were sounding stop; playback carries on with the new sound
             ScoreSchedule::Event events[256];
             schedule.releaseAll(events, 256);
-            litReset = true;
+            swapReleased = true;
         }
         if (synth) tsf_note_off_all(synth);
     }
@@ -154,7 +154,7 @@ std::unique_ptr<AudioPluginInstance> ScorePlayer::setInstrument(std::unique_ptr<
 
 void ScorePlayer::light(int note, bool on)
 {
-    if (litCount >= MaxLit) return;
+    if (litCount >= MaxLit) return;   // 256 events in one block; the schedule writes no more than that
     NoteEvent & ev = lit[litCount++];
     ev = NoteEvent();
     ev.type = on ? NoteEvent::NoteOn : NoteEvent::NoteOff;
@@ -163,15 +163,21 @@ void ScorePlayer::light(int note, bool on)
     ev.source = NoteSource::Score;
 }
 
+void ScorePlayer::lightReset()
+{
+    // first in the block's list: the views forget the old notes, then see this block's
+    if (litCount > 0 && lit[0].type == NoteEvent::Reset) return;
+    if (litCount >= MaxLit) litCount = MaxLit - 1;   // can't happen: the reset comes before any note
+    for (int i = litCount; i > 0; --i) lit[i] = lit[i - 1];
+    lit[0] = NoteEvent();
+    lit[0].type = NoteEvent::Reset;
+    lit[0].source = NoteSource::Score;
+    ++litCount;
+}
+
 int ScorePlayer::takeLitNotes(NoteEvent * out, int max)
 {
     int count = 0;
-    if (litReset.exchange(false) && max > 0) {
-        NoteEvent reset;
-        reset.type = NoteEvent::Reset;
-        reset.source = NoteSource::Score;
-        out[count++] = reset;
-    }
     for (int i = 0; i < litCount && count < max; ++i) out[count++] = lit[i];
     litCount = 0;
     return count;
@@ -225,6 +231,7 @@ void ScorePlayer::process(AudioBuffer<float> & out, int numChannels, int numSamp
     litCount = 0;
     const SpinLock::ScopedTryLockType sl(lock);
     if (!sl.isLocked() || (!synth && !instrument) || numChannels < 1 || numSamples <= 0) return;
+    if (swapReleased) { swapReleased = false; lightReset(); }   // a new sound took over (T-093)
 
     ScoreSchedule::Event events[256];
 
@@ -232,7 +239,7 @@ void ScorePlayer::process(AudioBuffer<float> & out, int numChannels, int numSamp
         request.pending = false;
         int n = schedule.releaseAll(events, 256);
         for (int i = 0; i < n; ++i) noteOff(events[i].midi, 0);
-        litReset = true;   // the instrument views drop the old notes
+        lightReset();   // the instrument views drop the old notes
         if (request.stop) {
             active = false;
         }

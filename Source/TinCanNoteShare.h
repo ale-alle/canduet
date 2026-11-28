@@ -26,7 +26,8 @@ public:
     struct Listener
     {
         virtual ~Listener() = default;
-        // this computer's MIDI input (NoteSource::Midi) and the others' notes (NoteSource::Remote)
+        // this computer's MIDI input (NoteSource::Midi), the others' notes (NoteSource::Remote) and
+        // the score playing here (NoteSource::Score, T-093: shown, never shared)
         virtual void notesArrived(const std::vector<NoteEvent> & events) = 0;
         // sharing or showing switched on or off, or someone started or stopped sharing
         virtual void noteShareChanged() {}

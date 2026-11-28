@@ -1228,8 +1228,9 @@
   // ---------------------------------------------------------------------------
   // playing
   // ---------------------------------------------------------------------------
+  // false when it didn't start (nothing to play, or Loop refused)
   function startPlay() {
-    if (!host || !lastView || !lastView.measures.length) return;
+    if (!host || !lastView || !lastView.measures.length) return false;
     // T-093: the chosen bars only, or from the selected bar to the end
     const ms = lastView.measures, span = barSpan();
     const from = span ? ms[span.i0] : (cursor && measureOf(cursor.m)) || ms[0];
@@ -1240,8 +1241,10 @@
     let gap = 0;
     if (loop) {
       const one = ms.slice(from.index, last.index + 1).every((m) => m.time[0] === from.time[0] && m.time[1] === from.time[1]);
-      if (!one) { flash("Loop needs bars in one time signature. Choose fewer bars."); return; }
+      if (!one) { flash("Loop needs bars in one time signature. Choose fewer bars."); return false; }
       gap = from.len / S.PPQ;
+      // the app needs a pass of at least one beat (TinCanScoreCore: it can't repeat faster)
+      if (to - from.beat + gap < 1 - 1e-9) { flash("Loop needs at least a beat to repeat. Choose more bars."); return false; }
     }
     const evs = S.playEvents(lastView)
       .filter((e) => e.beat >= from.beat - 1e-9 && e.beat < to - 1e-9)
@@ -1259,13 +1262,17 @@
     playFrom = from.beat;
     playing = true;
     playPos = null;
+    passStarted = false;
     syncPlayButton();
+    return true;
   }
+  let passStarted = false;   // the first pass has begun (before it, no "Break" in the status)
   let playFrom = 0;
   // T-093: Loop on or off. While the bars play, they start again with the new choice.
   function toggleLoop() {
     loop = !loop;
-    if (playing && !rec) startPlay();
+    // refused (QA T-093): Loop goes back off and what's playing carries on as it was
+    if (playing && !rec && !startPlay()) loop = !loop;
     render();
     updateStatus();
   }
@@ -1334,7 +1341,11 @@
     $("#stacc").setAttribute("aria-pressed", String(ids.length > 0 && ids.every((id) => state.notes[id].st)));
     $("#delBar").disabled = !m;
     // T-093: the chosen bars and Loop
-    if (bars && !barSpan(v)) bars = null;
+    if (bars && !barSpan(v)) {
+      // someone removed a chosen bar: what's playing no longer matches, so it stops (QA T-093)
+      bars = null;
+      if (playing && !rec && playTo !== null) { stopPlay(); flash("A chosen bar was removed, so playback stopped."); }
+    }
     const span = barSpan(v);
     $("#barsInfo").textContent = !span ? "All bars" : span.i0 === span.i1 ? "Bar " + (span.i0 + 1) : "Bars " + (span.i0 + 1) + "\u2013" + (span.i1 + 1);
     $("#clearBars").disabled = !span;
@@ -1350,7 +1361,7 @@
     else s = "Waiting for the others";
     if (playing && countIn > 0) s = "Count-in…";
     else if (rec) s = "● Recording — play now";
-    else if (playing && loop && playTo !== null) s = playPos === null ? "Break: in again next bar" : "On repeat";
+    else if (playing && loop && playTo !== null && passStarted) s = playPos === null ? "Break: in again next bar" : "On repeat";
     $("#status").textContent = s;
   }
   setInterval(updateStatus, 2000);
@@ -2313,6 +2324,8 @@
     if (k === "Escape") {
       if (drag) { drag = null; slurPreview = null; render(); return; }
       if (mode !== "select") { setMode("select"); return; }
+      // nothing selected any more: Escape forgets the chosen bars too (QA T-093)
+      if (!selectedIds().length && !selSlur) bars = null;
       sel = null; multi.clear(); selSlur = null; $("#help").hidden = true; render(); return;
     }
     if (k === "ArrowUp" || k === "ArrowDown") {
@@ -2320,6 +2333,16 @@
       // nothing selected in a grand staff: the cursor goes to the other staff
       if (!selectedIds().length && staffCount() === 2 && cursor) { cursor = { ...cursor, s: k === "ArrowUp" ? 0 : 1 }; render(); return; }
       transposeSelected(k === "ArrowUp" ? 1 : -1);
+      return;
+    }
+    if ((k === "ArrowLeft" || k === "ArrowRight") && mode === "bars" && lastView && lastView.measures.length) {
+      // Bars tool from the keyboard (QA T-093): ← → choose the bar before or after; Shift extends
+      e.preventDefault();
+      const ms = lastView.measures, at = ms.findIndex((m) => m.id === (bars ? bars.b : cursor && cursor.m));
+      const i = Math.max(0, Math.min(ms.length - 1, (at < 0 ? 0 : at) + (k === "ArrowLeft" ? -1 : 1)));
+      bars = e.shiftKey && bars ? { a: bars.a, b: ms[i].id } : { a: ms[i].id, b: ms[i].id };
+      cursor = { m: ms[i].id, t: 0, s: (cursor && cursor.s) || 0 };
+      render();
       return;
     }
     if (k === "ArrowLeft" || k === "ArrowRight") { e.preventDefault(); moveSelection(k === "ArrowLeft" ? -1 : 1); return; }
@@ -2439,6 +2462,7 @@
             playing = true;
             const wasBreak = playPos === null;
             playPos = m.beat >= 0 && (playTo === null || m.beat < playTo - 1e-6) ? m.beat + playFrom : null;
+            if (playPos !== null) passStarted = true;
             if (loop && wasBreak !== (playPos === null)) updateStatus();   // into or out of the break (T-093)
             syncPlayButton();
           }

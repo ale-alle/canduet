@@ -52,8 +52,9 @@ public:
                  bool metronomeRunning, double metronomeBeat, double countInRemaining, int beatsPerBar);
 
     // audio thread, straight after process() (T-093): the notes that block started and stopped, as
-    // NoteSource::Score events for the instrument views; a Reset first when playback stopped or
-    // started again. Returns how many were written; the next block starts afresh.
+    // NoteSource::Score events for the instrument views, with a Reset first when playback stopped,
+    // started again or changed sound. At most MaxLit; the next block starts afresh.
+    static constexpr int MaxLit = 256;
     int takeLitNotes(NoteEvent * out, int max);
 
     // the score beat at a sample of the coming block (for stamping MIDI notes while recording);
@@ -105,13 +106,14 @@ private:
     AudioBuffer<float> pluginBuffer;
     int64 tailSamples = 0;
 
-    // notes played in the last block, for takeLitNotes (audio thread only), and a reset asked for
-    // by either thread
-    static constexpr int MaxLit = 256;
+    // notes played in the last block, for takeLitNotes (audio thread only). swapReleased is set
+    // under the lock by setInstrument and turned into the block's first event by process(), so the
+    // Reset always comes before that block's notes (QA T-093).
     NoteEvent lit[MaxLit];
     int litCount = 0;
-    std::atomic<bool> litReset { false };
+    bool swapReleased = false;
     void light(int note, bool on);
+    void lightReset();
 
     std::atomic<double> position { 0.0 };
     std::atomic<bool> playing { false };

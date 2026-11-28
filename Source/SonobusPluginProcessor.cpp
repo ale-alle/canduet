@@ -9019,9 +9019,10 @@ void SonobusAudioProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer
         mScorePlayer->process(buffer, jmin(2, mainBusOutputChannels), numSamples, mettempo,
                               metRunningOwnClock, metBlockStartBeat, metBlockCountIn, mMetBeatsPerBar.get());
         // T-093: the notes it played light the instrument views (purple), while they're open
-        TinCan::NoteEvent lit[256];
-        const int nlit = mScorePlayer->takeLitNotes(lit, 256);
-        if (nlit > 0 && mNoteTapEnabled.load(std::memory_order_relaxed)) {
+        // (when they aren't, the player forgets them at the start of its next block)
+        if (mNoteTapEnabled.load(std::memory_order_relaxed)) {
+            TinCan::NoteEvent lit[TinCan::ScorePlayer::MaxLit];
+            const int nlit = mScorePlayer->takeLitNotes(lit, TinCan::ScorePlayer::MaxLit);
             for (int i = 0; i < nlit; ++i) mNoteQueue.push(lit[i]);   // dropped if the UI fell far behind
         }
     }
