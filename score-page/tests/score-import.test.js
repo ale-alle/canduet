@@ -304,3 +304,105 @@ test("plain MusicXML in UTF-8 or UTF-16, and CanDuet's own .score.json, all open
   const junk = await I.readScoreFile(new Uint8Array(Buffer.from("not a score")), "a.musicxml");
   assert.equal(junk.ok, false);
 });
+
+// --- QA T-094 cases ----------------------------------------------------------------------------
+
+test("QA: triplets with rounded durations (Sibelius-style 85/85/86 at 256 divisions) open as triplets", () => {
+  const T = (step, dur) => N(step, 5, dur, "<type>eighth</type><time-modification><actual-notes>3</actual-notes><normal-notes>2</normal-notes></time-modification>");
+  const xml = xmlDoc([T("C", 85) + T("D", 85) + T("E", 86) + N("F", 5, 768, "<type>half</type><dot/>")],
+    { attrs: "<divisions>256</divisions><time><beats>4</beats><beat-type>4</beat-type></time>" });
+  const r = I.fromMusicXML(xml);
+  assert.equal(r.ok, true, r.error);
+  assert.deepEqual(r.notices, []);
+  assert.deepEqual(r.file.measures[0].notes.map((n) => [n.t, n.d]), [[0, 160], [160, 160], [320, 160], [480, 1440]]);
+  open(r.file);
+});
+
+test("QA: the tempo is found in another part, and in other beat units", () => {
+  const P2 = '<part id="P2"><measure number="1"><attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time><clef><sign>F</sign><line>4</line></clef></attributes>' + N("C", 3, 4) + "</measure></part>";
+  const top = (unit, dot, pm) => `<direction><direction-type><metronome><beat-unit>${unit}</beat-unit>${dot ? "<beat-unit-dot/>" : ""}<per-minute>${pm}</per-minute></metronome></direction-type></direction>` + N("G", 4, 4);
+  assert.equal(I.fromMusicXML(xmlDoc([top("quarter", false, 66)], { parts: P2 }), { part: 1 }).tempo, 66);
+  assert.equal(I.fromMusicXML(xmlDoc([top("half", false, 60)])).tempo, 120);
+  assert.equal(I.fromMusicXML(xmlDoc([top("eighth", false, 160)])).tempo, 80);
+  assert.equal(I.fromMusicXML(xmlDoc([top("quarter", true, 60)])).tempo, 90);
+});
+
+test("QA: the main voice is the one with the most notes, even if another plays first", () => {
+  const v = (n) => `<voice>${n}</voice>`;
+  const xml = xmlDoc([
+    `${R(4).replace("</note>", v(1) + "</note>")}<backup><duration>4</duration></backup>${N("C", 4, 4, v(2))}`,
+    `${N("E", 5, 1, v(1))}${N("F", 5, 1, v(1))}${N("G", 5, 2, v(1))}`,
+  ]);
+  const r = I.fromMusicXML(xml);
+  assert.equal(r.file.measures[1].notes.length, 3);
+  assert.equal(r.file.measures[0].notes.length, 0);
+  assert.ok(r.notices.join(" ").includes("1 note in a second voice"));
+});
+
+test("QA: D.S., codas, cue notes, 8va and pedal get notices; a grand staff of two treble clefs says so", () => {
+  const xml = xmlDoc([
+    `<direction><direction-type><segno/></direction-type></direction><direction><direction-type><octave-shift type="down" size="8"/></direction-type></direction>${N("C", 4, 2)}<note><cue/><pitch><step>D</step><octave>4</octave></pitch><duration>2</duration></note>`,
+    `${N("C", 4, 4)}<direction><direction-type><words>D.S. al Coda</words></direction-type><sound dalsegno="segno"/></direction>`,
+  ]);
+  const all = I.fromMusicXML(xml).notices.join(" | ");
+  for (const w of ["D.S.", "1 cue note", "8va"]) assert.ok(all.includes(w), w + " in " + all);
+  const organ = xmlDoc([`${N("C", 5, 4, "<staff>1</staff>")}<backup><duration>4</duration></backup>${N("C", 4, 4, "<staff>2</staff><voice>5</voice>")}`],
+    { attrs: '<divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time><staves>2</staves><clef number="1"><sign>G</sign><line>2</line></clef><clef number="2"><sign>G</sign><line>2</line></clef>' });
+  assert.ok(I.fromMusicXML(organ).notices.join(" ").includes("shown with treble and bass clefs"));
+});
+
+test("QA: a chord whose first note was left out doesn't join the note before", () => {
+  const xml = xmlDoc([`${N("C", 4, 2)}${N("C", 10, 2)}<note><chord/><pitch><step>E</step><octave>4</octave></pitch><duration>2</duration></note>`]);
+  const r = I.fromMusicXML(xml);
+  assert.deepEqual(r.file.measures[0].notes.map((n) => [n.t, n.d, n.p.map(S.midiOf)]), [[0, 960, [60]]]);
+  assert.ok(r.notices.join(" ").includes("out of range"));
+});
+
+test("QA: names from the file can't break the import (prototype keys)", () => {
+  const xml = xmlDoc([N("C", 4, 4, "<voice>__proto__</voice>")]).replace(/id="P1"/g, 'id="constructor"');
+  const r = I.fromMusicXML(xml);
+  assert.equal(r.ok, true, r.error);
+  assert.equal(r.parts[0].name, "Music");
+  assert.equal(r.file.measures[0].notes.length, 1);
+  assert.equal(I.parseXml('<a __proto__="x" constructor="y"/>').a.__proto__, "x");
+});
+
+test("QA: divisions changing inside a bar; implicit full bar isn't a pickup", () => {
+  const xml = xmlDoc([`${N("C", 4, 2)}<attributes><divisions>2</divisions></attributes>${N("D", 4, 4)}`]);
+  assert.deepEqual(I.fromMusicXML(xml).file.measures[0].notes.map((n) => [n.t, n.d]), [[0, 960], [960, 960]]);
+  const full = I.fromMusicXML(xmlDoc([{ implicit: true, body: N("C", 4, 4) }]));
+  assert.ok(!full.notices.join(" ").includes("pickup"));
+  // a short first bar without implicit="yes" stays where it is
+  const short = I.fromMusicXML(xmlDoc([N("C", 4, 1), N("D", 4, 4)]));
+  assert.deepEqual(short.file.measures[0].notes.map((n) => n.t), [0]);
+});
+
+test("QA: instrument from the MIDI program; a choir's Bass part is not a bass guitar", () => {
+  const withProg = (name, prog) => xmlDoc([N("C", 3, 4)], { partName: name }).replace("</score-part>", `<midi-instrument id="P1-I1"><midi-program>${prog}</midi-program></midi-instrument></score-part>`);
+  assert.equal(I.fromMusicXML(withProg("Bass", 53)).file.meta.instrument, "piano");
+  assert.equal(I.fromMusicXML(withProg("E. Bass", 34)).file.meta.instrument, "bass");
+  assert.equal(I.fromMusicXML(withProg("Guitar", 26)).file.meta.instrument, "guitar");
+  assert.equal(I.fromMusicXML(xmlDoc([N("C", 3, 4)], { partName: "Bass" })).file.meta.instrument, "piano");
+  assert.equal(I.fromMusicXML(xmlDoc([N("C", 3, 4)], { partName: "Bassoon" })).file.meta.instrument, "piano");
+});
+
+test("QA: empty and tiny files; Latin-1 files keep their accents", async () => {
+  for (const b of [new Uint8Array(0), new Uint8Array([0x50]), new Uint8Array([0x50, 0x4b])]) {
+    const r = await I.readScoreFile(b, "a.musicxml");
+    assert.equal(r.ok, false);
+    assert.ok(!/compressed/.test(r.error), r.error);
+  }
+  const latin = xmlDoc([N("C", 4, 4)]).replace('encoding="UTF-8"', 'encoding="ISO-8859-1"').replace("<part-list>", "<work><work-title>Étude für Klavier</work-title></work><part-list>");
+  const r = await I.readScoreFile(new Uint8Array(Buffer.from(latin, "latin1")), "a.musicxml");
+  assert.equal(r.file.meta.title, "Étude für Klavier");
+});
+
+test("QA: the zip says an entry is bigger than the limit: refused before inflating", async () => {
+  const z = zip({ "score.xml": [Buffer.from("<a/>"), 8] });
+  // the central directory's uncompressed size, rewritten to 30 MB
+  const dv = new DataView(z.buffer);
+  for (let p = z.length - 22; p >= 0; p--) if (dv.getUint32(p, true) === 0x02014b50) { dv.setUint32(p + 24, 30 * 1024 * 1024, true); break; }
+  const r = await I.readScoreFile(z, "x.mxl");
+  assert.equal(r.ok, false);
+  assert.match(r.error, /too big/);
+});

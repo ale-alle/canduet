@@ -1469,6 +1469,7 @@
     });
     $("#new").addEventListener("click", () => {
       if (!confirm("Start a new score? This clears it for everyone. (Undo brings it back.)")) return;
+      closeImportBox();
       const ops = [session.reset()];
       let pos = "";
       for (let i = 0; i < 4; i++) {
@@ -1493,10 +1494,11 @@
       if (!r.ok) { alert(r.error); return; }
       openImported(r, f.name);
     });
-    $("#importClose").addEventListener("click", () => { $("#importBox").hidden = true; $("#score").focus(); });
+    $("#importClose").addEventListener("click", closeImportBox);
     $("#importPartOpen").addEventListener("click", () => {
       if (!importSource) return;
-      const r = SI.fromMusicXML(importSource.text, { part: +$("#importPart").value });
+      let r;
+      try { r = SI.fromMusicXML(importSource.text, { part: +$("#importPart").value }); } catch (err) { r = { ok: false, error: "That part couldn't be opened." }; }
       if (!r.ok) { alert(r.error); return; }
       r.text = importSource.text;
       openImported(r, importSource.name);
@@ -1511,9 +1513,16 @@
   // T-094: put an opened file in the score (for everyone, like Open always has; Undo brings the old
   // one back), take its tempo, and say what was left out and which part it is
   let importSource = null;   // {text, name} of the last MusicXML opened, to open another part of it
+  function closeImportBox() {
+    if ($("#importBox").hidden) return;
+    $("#importBox").hidden = true;
+    importSource = null;
+    $("#score").focus();
+  }
   function openImported(r, name) {
     const ops = S.opsFromFile(session, r.file);
     if (!ops) { alert("That file isn't a CanDuet score."); return; }
+    $("#importBox").hidden = true;
     if (playing) stopPlay();
     act(ops);
     cursor = null; sel = null; lastWritten = null; bars = null;
@@ -2333,6 +2342,10 @@
 
   function onKey(e) {
     const tag = (e.target && e.target.tagName) || "";
+    // the import box (T-094): Escape closes it; other keys there are its own (Space on OK isn't Play)
+    const inBox = e.target && e.target.closest && e.target.closest("#importBox");
+    if (e.key === "Escape" && !$("#importBox").hidden) { e.preventDefault(); closeImportBox(); return; }
+    if (inBox) return;
     if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") return;
     const k = e.key;
     if ((e.ctrlKey || e.metaKey) && (k === "z" || k === "Z")) { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return; }
