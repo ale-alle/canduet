@@ -87,6 +87,18 @@
   #help { position: absolute; right: 14px; top: 58px; width: 330px; background: var(--panel); border: 1px solid var(--line);
           border-radius: 8px; padding: 12px 14px; box-shadow: 0 8px 28px rgba(0,0,0,.5); z-index: 10; font-size: 13px; }
   #help h2 { margin: 0 0 6px; font-size: 14px; }
+  /* T-094: what opening a MusicXML file left out, and which part */
+  #importBox { position: absolute; right: 14px; top: 58px; width: 360px; max-height: 70vh; overflow: auto; background: var(--panel); border: 1px solid var(--line);
+               border-radius: 8px; padding: 12px 14px; box-shadow: 0 8px 28px rgba(0,0,0,.5); z-index: 11; font-size: 13px; }
+  #importBox h2 { margin: 0 0 8px; font-size: 14px; overflow-wrap: anywhere; }
+  #importBox ul { margin: 6px 0 10px; padding-left: 18px; }
+  #importBox li { margin: 3px 0; }
+  #importBox p { margin: 6px 0 0; color: var(--muted); }
+  #importPartRow { display: flex; gap: 8px; align-items: center; margin-bottom: 6px; }
+  #importPartRow label { color: var(--muted); }
+  #importPart { min-height: 30px; border-radius: 15px; padding: 0 10px; background: var(--panel2); color: var(--text); border: 1px solid var(--line); max-width: 170px; }
+  #importBox .tb { min-height: 30px; border-radius: 15px; padding: 0 14px; background: var(--panel2); color: var(--text); border: 1px solid var(--line); cursor: pointer; }
+  .importEnd { display: flex; justify-content: flex-end; }
   #help dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; margin: 0; }
   #help dt { color: var(--muted); white-space: nowrap; }
   #help dd { margin: 0; }
@@ -140,7 +152,7 @@
     <select id="quant" title="Shortest note recorded: what's played is moved to the nearest 8th or 16th"><option value="240">&#x266A; 8ths</option><option value="120" selected>&#x266C; 16ths</option></select>
   </div></div>
   <div class="sec" role="group" aria-labelledby="secS"><span class="sech" id="secS">Saving &amp; exporting</span><div class="secb">
-    <button class="ic " type="button" title="Start a new score (for everyone)" aria-label="Start a new score" id="new"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4M12 10.5v7M8.5 14h7"/></svg></button><button class="ic " type="button" title="Open a saved score (for everyone)" aria-label="Open a saved score" id="open"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></button><button class="ic " type="button" title="Save this score to a file to open again in CanDuet (Ctrl+S)" aria-label="Save this score to a file to open again in CanDuet" id="save"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h11l3 3v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M7.5 3v5h8V3M7 21v-7h10v7"/></svg></button><button class="ic " type="button" title="Export as MusicXML, to open in MuseScore, Sibelius, Dorico, Finale and other notation programs" aria-label="Export as MusicXML, to open in MuseScore, Sibelius, Dorico, Finale and other notation programs" id="exportXml"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4M12 10v7M9 14l3 3 3-3"/></svg></button><button class="ic " type="button" title="Keys and tips" aria-label="Keys and tips" id="helpBtn" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1.1.8-1.1 1.5v.6"/><circle cx="12" cy="16.9" r=".9" fill="currentColor" stroke="none"/></svg></button>
+    <button class="ic " type="button" title="Start a new score (for everyone)" aria-label="Start a new score" id="new"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4M12 10.5v7M8.5 14h7"/></svg></button><button class="ic " type="button" title="Open a saved score or a MusicXML file (.musicxml, .mxl) from MuseScore, Sibelius, Dorico or Finale (for everyone)" aria-label="Open a saved score or a MusicXML file" id="open"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></button><button class="ic " type="button" title="Save this score to a file to open again in CanDuet (Ctrl+S)" aria-label="Save this score to a file to open again in CanDuet" id="save"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h11l3 3v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M7.5 3v5h8V3M7 21v-7h10v7"/></svg></button><button class="ic " type="button" title="Export as MusicXML, to open in MuseScore, Sibelius, Dorico, Finale and other notation programs" aria-label="Export as MusicXML, to open in MuseScore, Sibelius, Dorico, Finale and other notation programs" id="exportXml"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4M12 10v7M9 14l3 3 3-3"/></svg></button><button class="ic " type="button" title="Keys and tips" aria-label="Keys and tips" id="helpBtn" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1.1.8-1.1 1.5v.6"/><circle cx="12" cy="16.9" r=".9" fill="currentColor" stroke="none"/></svg></button>
   </div></div>
   <span id="status" role="status" aria-live="polite"></span>
   <!-- the app's icons for this tool (T-089): the sound it plays with, pop out or dock, close -->
@@ -149,6 +161,17 @@
     <button class="ic" id="dockBtn" hidden title="Pop out" aria-label="Pop out"></button>
     <button class="ic" id="closeBtn" hidden title="Close the score" aria-label="Close the score"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg></button>
   </span>
+</div>
+<div id="importBox" role="dialog" aria-labelledby="importTitle" hidden>
+  <h2 id="importTitle">Opened</h2>
+  <div id="importPartRow" hidden>
+    <label for="importPart">Part</label>
+    <select id="importPart"></select>
+    <button type="button" class="tb" id="importPartOpen">Open this part</button>
+  </div>
+  <p id="importLead">Some things in this file can't be shown in the Score yet:</p>
+  <ul id="importNotes"></ul>
+  <div class="importEnd"><button type="button" class="tb" id="importClose">OK</button></div>
 </div>
 <div id="help" hidden>
   <h2>Writing music</h2>
@@ -193,9 +216,10 @@
     <div id="empty" hidden>No bars yet. <button id="emptyAdd" class="small">+ Bar</button></div>
   </div>
 </div>
-<input id="file" type="file" accept=".json,application/json" hidden>
+<input id="file" type="file" accept=".json,.musicxml,.xml,.mxl,application/json,application/vnd.recordare.musicxml+xml,application/vnd.recordare.musicxml" hidden>
 <script src="vexflow-bravura.js"></script>
 <script src="score-model.js"></script>
+<script src="score-import.js"></script>
 <script src="score-ui.js"></script>
 </body>
 </html>

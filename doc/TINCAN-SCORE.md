@@ -59,7 +59,12 @@ One staff of music that everyone in the lesson writes in together, played on eac
   - Not carried: each slur's hand-shaped points. Other programs draw slurs their own way.
   - `S.toMusicXML(state, {tempo, date})` in `score-model.js`.
   - Checked when written: validated against the MusicXML 4.0 schema (W3C), and read back with music21. Every pitch, length, tie, triplet, slur and both staves matched.
-  - Importing MusicXML (for the school library) is planned with the library.
+- **Opening MusicXML** (T-094, D-033): **Open…** also takes `.musicxml`, `.xml` and compressed `.mxl` files from MuseScore, Sibelius, Dorico, Finale or Guitar Pro (and the school library later, T-095). Like Open, it replaces the score for everyone (Undo brings the old one back), and the piece's tempo becomes the metronome's.
+  - Opened: title; key and time signatures and their changes; notes, chords, rests; ties; triplets; slurs (with their side); staccato; one or two staves (two = the piano grand staff, staff 2 on the bass staff). Lengths the Score doesn't write as one note (double dots, a note longer than its written lengths) become tied notes, placed on the beat as the Score writes them. A pickup bar becomes a full bar with rests before the notes.
+  - A file with several parts opens its first part with notes; the box that appears has a **Part** list to open another one (a quartet's cello, a choir's alto).
+  - Left out, and listed in that box, never dropped silently: other parts; a second voice on a staff (one rhythm per staff); tuplets other than triplets and anything off the Score's grid; notes past the end of a bar; grace notes; drum notes; lyrics; dynamics, accents, fermatas and text; chord symbols; repeat signs and endings (played straight through); clef changes; tab staves (the notes are on the staff); alto/tenor and octave-down treble clefs (shown as treble, notes as written); transposing parts (written pitch); slurs whose notes were left out.
+  - Refused with a message: not MusicXML, broken XML, timewise MusicXML, no pitched notes, no time signature (senza misura), a time signature the Score can't write, more than 400 bars or 6000 notes, files over 20 MB (also once unzipped: a zip bomb stops there).
+  - Safety: `score-import.js` reads XML itself (strict, size and depth limits) and skips the DOCTYPE without reading it, so entities are never expanded. `.mxl` files are unzipped with the browser's own `DecompressionStream`, no library.
 
 ## Tools (toolbar, left)
 | Tool | Key | What it does |
@@ -105,12 +110,13 @@ One staff of music that everyone in the lesson writes in together, played on eac
 - **Spacing:** each line of music grows to fit its highest and lowest notes.
 - **Test sheet:** `score.html#demo=2` in a browser draws 12 bars covering all of the above, in either clef.
 
-**Not in Phase A:** tab, chord symbols and diagrams (Phase B), scoring (D), two voices on one staff, tuplets other than triplets, grace notes, lyrics, dynamics, articulations other than staccato, and saving to an assignment or the school library.
+**Not in Phase A:** tab, chord symbols and diagrams (Phase B), scoring (D), two voices on one staff, tuplets other than triplets, grace notes, lyrics, dynamics, articulations other than staccato, and saving to an assignment or the school library (T-095).
 
 ## How it's built
 | Part | Where |
 |---|---|
 | Model | `score-page/score-model.js`. No DOM, CommonJS for tests. |
+| MusicXML import | `score-page/score-import.js` (T-094): XML reader, `.mxl` unzip, `fromMusicXML` → a CanDuet score file, `readScoreFile`. No DOM, CommonJS for tests. |
 | Page | `score-page/score.html` and `score-ui.js`. Drawn with VexFlow 4.2.5 (`vexflow-bravura.js`, MIT, unchanged from npm). |
 | Window | `Source/TinCanScore.{h,cpp}`: `TinCan::ScoreWindow`, WebView2. The page files are in the app (BinaryData), written to `%APPDATA%\CanDuet\score\`. `TINCAN_SCORE_PAGE=<folder>` loads them from a folder instead. |
 | Sound | `Source/TinCanScorePlayer.{h,cpp}`: TinySoundFont (`deps/tsf/tsf.h`, MIT) and GeneralUser GS 2.0.3 (`sounds\GeneralUser-GS.sf2` next to the exe; licence in `deps/tsf/`). |
@@ -139,6 +145,8 @@ One staff of music that everyone in the lesson writes in together, played on eac
 - TinySoundFont's voices are made before playing, so the audio thread never allocates. Its output goes to this computer's speakers only, never to the others.
 
 ## Tests
+- `node --test score-page/tests/score-import.test.js` (T-094): our own exports come back exactly (treble, bass, piano, and a longer score with key/time changes, rests, chords, ties, triplets) and export again to the same MusicXML; a file from another program (pickup, grace note, double dot, second voice, quintuplets, quarter-tone, drum note, lyrics, dynamics, chord symbol, repeat, overfull bar, second part) opens with a notice for each; piano and guitar (tab, octave clef, transposing) parts; picking a part; slurs; malformed and unsupported files; limits (401 bars, 6000+ notes, over 20 MB, deep nesting); DOCTYPE entities never expanded; `.mxl` deflated/stored, with or without container.xml, zip bomb and broken zips; UTF-16; `.score.json` still opens.
+- Checked by hand against public scores from the music21 corpus (Bach chorales, a Beethoven and a Mozart quartet, Joplin, Schoenberg, a Schumann trio, a lead sheet): all open in 1-77 ms, every part of each, with the notices expected.
 - `node --test score-page/tests/score-notation.test.js`: rests for each time signature, tied pieces, where triplet groups start, triplet rests and playback.
 - `node --test score-page/tests/score-model.test.js`: 14 tests. Convergence in any order over 30 shuffles, tombstones, last writer wins, reset, repair by snapshot, hostile input, limits, rests, playback events with ties, files.
 - `TinCanTests`, loop checks (T-093): 100 passes of one 4/4 bar with a 1-bar break at 113 bpm / 44.1 kHz in blocks of 64, 333, 512 and 4096: every pass within one sample of k × 8 beats, all blocks agree, nothing sounds in the breaks, a loop never finishes by itself; one-sample blocks after a count-in; a note held to the end stops before it starts again; no loop for a missing, negative or sub-beat pass; the position within the pass.

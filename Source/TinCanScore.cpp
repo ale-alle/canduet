@@ -27,6 +27,7 @@ String getScorePageURL()
     const struct { const char * name; const char * data; int size; } files[] = {
         { "score.html", BinaryData::score_html, BinaryData::score_htmlSize },
         { "score-model.js", BinaryData::scoremodel_js, BinaryData::scoremodel_jsSize },
+        { "score-import.js", BinaryData::scoreimport_js, BinaryData::scoreimport_jsSize },   // T-094
         { "score-ui.js", BinaryData::scoreui_js, BinaryData::scoreui_jsSize },
         { "vexflow-bravura.js", BinaryData::vexflowbravura_js, BinaryData::vexflowbravura_jsSize },
     };

@@ -627,6 +627,7 @@ function(sono_add_custom_plugin_target target_name product_name formats is_instr
         workspace-page/workspace-ui.js
         score-page/score.html
         score-page/score-model.js
+        score-page/score-import.js
         score-page/score-ui.js
         score-page/vexflow-bravura.js
         images/chat.svg

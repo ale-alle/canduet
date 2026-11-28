@@ -24,6 +24,7 @@
 
 (function () {
   const S = window.CanDuetScore;
+  const SI = window.CanDuetScoreImport;   // opening MusicXML (T-094)
   const VF = window.Vex && window.Vex.Flow;
   const $ = (sel) => document.querySelector(sel);
   const host = window.chrome && window.chrome.webview;   // the CanDuet app; absent in a plain browser
@@ -1485,20 +1486,58 @@
       const f = e.target.files && e.target.files[0];
       e.target.value = "";
       if (!f) return;
-      if (f.size > 5 * 1024 * 1024) { alert("That file is too big to be a score."); return; }
-      let json;
-      try { json = JSON.parse(await f.text()); } catch (err) { alert("That file isn't a CanDuet score."); return; }
-      const ops = S.opsFromFile(session, json);
-      if (!ops) { alert("That file isn't a CanDuet score."); return; }
-      act(ops);
-      cursor = null; sel = null; lastWritten = null;
-      render();
+      // a CanDuet score, MusicXML or compressed MusicXML (.mxl), T-094
+      if (f.size > 20 * 1024 * 1024) { alert("That file is too big to be a score."); return; }
+      let r;
+      try { r = await SI.readScoreFile(new Uint8Array(await f.arrayBuffer()), f.name); } catch (err) { r = { ok: false, error: "That file couldn't be read." }; }
+      if (!r.ok) { alert(r.error); return; }
+      openImported(r, f.name);
+    });
+    $("#importClose").addEventListener("click", () => { $("#importBox").hidden = true; $("#score").focus(); });
+    $("#importPartOpen").addEventListener("click", () => {
+      if (!importSource) return;
+      const r = SI.fromMusicXML(importSource.text, { part: +$("#importPart").value });
+      if (!r.ok) { alert(r.error); return; }
+      r.text = importSource.text;
+      openImported(r, importSource.name);
     });
 
     bindPointer($("#score"));
 
     document.addEventListener("keydown", onKey);
     window.addEventListener("resize", render);
+  }
+
+  // T-094: put an opened file in the score (for everyone, like Open always has; Undo brings the old
+  // one back), take its tempo, and say what was left out and which part it is
+  let importSource = null;   // {text, name} of the last MusicXML opened, to open another part of it
+  function openImported(r, name) {
+    const ops = S.opsFromFile(session, r.file);
+    if (!ops) { alert("That file isn't a CanDuet score."); return; }
+    if (playing) stopPlay();
+    act(ops);
+    cursor = null; sel = null; lastWritten = null; bars = null;
+    render();
+    if (r.tempo) {
+      tempo = r.tempo;
+      $("#tempo").value = r.tempo;
+      send({ t: "tempo", bpm: r.tempo });
+    }
+    const parts = r.parts || [];
+    importSource = r.text ? { text: r.text, name } : null;
+    if (!r.notices.length && parts.length < 2) { $("#importBox").hidden = true; flash("Opened " + name); return; }
+    $("#importTitle").textContent = "Opened " + name + (parts.length > 1 ? ": " + parts[r.part].name : "");
+    const pick = $("#importPart");
+    pick.textContent = "";
+    parts.forEach((p, i) => pick.add(new Option(p.name, String(i), false, i === r.part)));
+    $("#importPartRow").hidden = parts.length < 2;
+    const list = $("#importNotes");
+    list.textContent = "";
+    for (const n of r.notices) { const li = document.createElement("li"); li.textContent = n; list.appendChild(li); }
+    $("#importLead").hidden = !r.notices.length;
+    list.hidden = !r.notices.length;
+    $("#importBox").hidden = false;
+    $("#importClose").focus();
   }
 
   // staccato on (or off, when they all have it) for the selected notes
