@@ -74,6 +74,7 @@ WorkspaceWindow::WorkspaceWindow(const String & displayName)
         auto url = getWorkspacePageURL(displayName);
         auto b = std::make_unique<WorkspaceBrowser>(options, url.upToFirstOccurrenceOf("#", false, false),
                                                     [this](const var & m) { handleMessage(m); });
+        b->setFitSize(760, 480);   // T-098
         b->goToURL(url);
         browser = b.get();
         setBody(std::move(b));

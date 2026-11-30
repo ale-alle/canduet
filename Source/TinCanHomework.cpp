@@ -45,6 +45,7 @@ HomeworkPanel::HomeworkPanel(SummaryHooks summaryHooks, int64 lessonStartMs)
     auto options = makeWebViewOptions();
     if (WebBrowserComponent::areOptionsSupported(options)) {
         browser = std::make_unique<Browser>(options, originOf(base));
+        browser->setFitSize(340, 360);   // T-098
         addChildComponent(browser.get());
     }
     noBrowser.setText(TRANS("Homework needs Microsoft Edge WebView2, which isn't installed on this computer. "

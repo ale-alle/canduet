@@ -13,8 +13,9 @@ struct tsf;
 
 // Plays the shared score (T-080) on this computer only: the notes go to this computer's output,
 // never to the others in the lesson (owner decision 2026-11-17, each computer plays its own sound).
-// The sound is a SoundFont (GeneralUser GS, sounds\ next to CanDuet.exe) played by TinySoundFont, or a
-// VST3 instrument chosen in the Score window (T-086), which then plays every part instead.
+// The sound is a SoundFont (GeneralUser GS, sounds\ next to CanDuet.exe) played by TinySoundFont, or
+// a copy of the VST on one of the mixer's Instrument strips, chosen in the Score's Playback tab (T-098;
+// the processor makes the copy, see setScoreSound), which then plays every part instead.
 // Playback follows the metronome: it starts after the count-in, or at the next bar if the metronome
 // is already going, and keeps the metronome's tempo, so the clicks and the notes stay together.
 namespace TinCan {
@@ -56,6 +57,13 @@ public:
     // started again or changed sound. At most MaxLit; the next block starts afresh.
     static constexpr int MaxLit = 256;
     int takeLitNotes(NoteEvent * out, int max);
+
+    // audio thread (T-098): playing on its own clock (the metronome was off when it started), the
+    // score beat where the coming block starts, and from now on following the metronome, whose beat
+    // count is `anchor` ahead of the score's
+    bool isOnOwnClock() const { return active && !follow; }
+    double getOwnBeat() const { return ownBeat; }
+    void followMetronome(double anchorBeat) { follow = true; anchored = true; anchor = anchorBeat; }
 
     // the score beat at a sample of the coming block (for stamping MIDI notes while recording);
     // -1e9 when nothing is playing or the start isn't known yet

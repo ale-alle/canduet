@@ -42,6 +42,8 @@ namespace SonoAudio
 
 
         void resetRelativeStart(double startBeatPos = 0.0);
+        // start the clock at this beat, with no count-in (T-098: joining the score in time)
+        void startAt(double beatPos);
         void setRemainRatios(double barRemain, double beatRemain);
 
         // safe to read from any thread (the beat indicator reads it on the message thread)

@@ -88,3 +88,10 @@ For design checks without the app, open `lesson.html#demo=1` in a browser. The o
 - **Camera:** comes straight from WebView2 (no video room), so nothing leaves the computer.
 - **Ready for lesson modules:** in Practice mode, the app sends the MIDI input's notes and any shared keys to the page (`{"t":"notes","e":[[type,channel,note,value,source],…]}`, in batches of 256). Keys clicked on the screen aren't sent yet. The page checks the values and passes them on as a `canduet-notes` event. That big camera area is meant to host lesson modules later, and they can react to what the student plays.
 - **Code:** `LessonInfo::practice` and `getPracticePage()` in `TinCanLesson`, `startPractice()` in the editor, and `body[data-mode=practice]` in `lesson.html`.
+
+## Small windows zoom out (T-098)
+Owner 2026-11-29: in a small window the mixer's labels drew over each other. Every page in the app is now laid out for a comfortable size and **zoomed out as a whole** when there's less room, like the browser's own zoom (the page still sees its full size, so nothing is squeezed), down to 60%, and back to 100% when the window grows.
+- How: a Tin Can patch to JUCE's WebBrowserComponent (`setFitSize(width, height, minZoom)`, Windows only) sets WebView2's `ZoomFactor` from the component's size on every resize (`deps/juce/modules/juce_gui_extra/misc/juce_WebBrowserComponent.h`, `native/juce_WebBrowserComponent_windows.cpp`, marked "Tin Can patch (T-098)").
+- Sizes (logical pixels): lesson page 1060 × 820 (the height is what the mixer needs: below about 820 its strips were squeezed), the mixer on its own 820 × 720, Score 760 × 440, Board 760 × 480, Homework 340 × 360. The start menu (the website) has its own phone-to-desktop layout and isn't zoomed.
+- Checked 2026-11-30 on a 125% display, in a lesson: window 1100 × 700 → page laid out at 1345 × 821 (zoom 0.81); 820 × 560 → 1265 × 821, the whole mixer readable, nothing overlapping, the lesson bar and docked Score fully visible; 640 × 480 → the 60% floor; back to full size → 100%.
+

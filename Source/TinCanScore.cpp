@@ -82,6 +82,7 @@ ScoreWindow::ScoreWindow(SonobusAudioProcessor & p, NoteShare & ns, Hooks h)
     if (WebBrowserComponent::areOptionsSupported(options)) {
         auto url = getScorePageURL();
         auto b = std::make_unique<Browser>(options, url, *this);
+        b->setFitSize(760, 440);   // T-098: a small window zooms out instead of crowding
         String name = hooks.myName ? hooks.myName().substring(0, 80) : String();
         b->goToURL(url + "#name=" + URL::addEscapeChars(name, true) + (hooks.practice ? "&practice=1" : ""));
         browser = b.get();
@@ -101,11 +102,28 @@ ScoreWindow::ScoreWindow(SonobusAudioProcessor & p, NoteShare & ns, Hooks h)
     startTimerHz(30);
 }
 
-void ScoreWindow::postSound()
+void ScoreWindow::postSound(bool onlyIfChanged)
 {
+    Array<var> list;
+    auto add = [&](int id, const String & name, bool empty) {
+        DynamicObject::Ptr o = new DynamicObject();
+        o->setProperty("id", id);
+        o->setProperty("name", name.substring(0, 120));
+        o->setProperty("empty", empty);
+        list.add(var(o.get()));
+    };
+    add(-1, TRANS("Built-in piano"), false);
+    for (int k = 0; k < processor.getNumLiveInstruments(); ++k) {
+        const String name = processor.getLiveInstrumentName(k);
+        add(k, TRANS("Instrument") + " " + String(k + 1) + ": " + (name.isNotEmpty() ? name : TRANS("empty")), name.isEmpty());
+    }
     DynamicObject::Ptr m = new DynamicObject();
     m->setProperty("t", "sound");
-    m->setProperty("name", processor.getScoreInstrumentName().substring(0, 120));
+    m->setProperty("list", list);
+    m->setProperty("current", processor.getScoreSound());
+    const String json = JSON::toString(var(m.get()), true);
+    if (onlyIfChanged && json == lastSoundList) return;
+    lastSoundList = json;
     post(var(m.get()));
 }
 
@@ -118,6 +136,7 @@ void ScoreWindow::postDock(bool docked, bool canDock)
     post(var(m.get()));
 }
 
+#if 0   // the T-086 Sound menu, replaced by the Playback tab's list (T-098)
 void ScoreWindow::showSoundMenu()
 {
     auto & host = processor.getPluginHost();
@@ -154,6 +173,7 @@ void ScoreWindow::showSoundMenu()
         if (id.isNotEmpty()) proc.showScoreInstrumentWindow();   // to pick its sound
     });
 }
+#endif
 
 ScoreWindow::~ScoreWindow()
 {
@@ -210,8 +230,13 @@ void ScoreWindow::handleMessage(const var & m)
         if (getHolder().isDocked()) getHolder().requestClose();
         else closeButtonPressed();
     }
-    else if (type == "soundMenu") {
-        showSoundMenu();
+    else if (type == "sound") {
+        // the Playback tab's "Plays with" list (T-098)
+        const int strip = jlimit(-1, 3, (int) m.getProperty("strip", var(-1)));
+        String error;
+        if (!processor.setScoreSound(strip, error))
+            AlertWindow::showMessageBoxAsync(MessageBoxIconType::WarningIcon, TRANS("Score"), error);
+        postSound();
     }
     else if (type == "send") {
         auto data = m.getProperty("data", var()).toString();
@@ -249,6 +274,8 @@ void ScoreWindow::play(const var & m)
         return;
     }
 
+    processor.refreshScoreSound();   // the strip's VST may have changed since (T-098)
+
     std::vector<ScoreNote> notes;
     if (auto * list = m.getProperty("events", var()).getArray()) {
         notes.reserve((size_t) jmin(list->size(), 20000));
@@ -269,14 +296,17 @@ void ScoreWindow::play(const var & m)
     // T-093: the chosen bars on repeat, this many beats of break between passes: one bar, from 1/16
     // (0.25 beats) to 16/1 (64 beats), the score's own limits (score-model.js validTime)
     double loopGap = m.getProperty("loop", var(0.0));
+    // T-098: started by someone else's Play: a running metronome lines up with it
+    if ((bool) m.getProperty("join", var(false))) processor.requestMetronomeResync();
     if (!std::isfinite(loopGap) || loopGap < 0.25 || loopGap > 64.0) loopGap = 0.0;
 
+    // the bar length the score starts in (whole quarter notes only), for the metronome now or when it
+    // joins later (T-098)
+    if (bpb >= 1 && bpb <= 12) {
+        if (auto * p = processor.getValueTreeState().getParameter(SonobusAudioProcessor::paramMetBeatsPerBar))
+            p->setValueNotifyingHost(p->convertTo0to1((float) bpb));
+    }
     if (click) {
-        // the bar length the score starts in (whole quarter notes only), then the metronome on
-        if (bpb >= 1 && bpb <= 12) {
-            if (auto * p = processor.getValueTreeState().getParameter(SonobusAudioProcessor::paramMetBeatsPerBar))
-                p->setValueNotifyingHost(p->convertTo0to1((float) bpb));
-        }
         if (!isMetronomeOn()) {
             setMetronomeOn(true);
             turnedMetronomeOn = true;
@@ -325,7 +355,9 @@ void ScoreWindow::setIntParam(const String & id, int value)
 void ScoreWindow::stopPlaying()
 {
     processor.getScorePlayer().stop();
-    if (turnedMetronomeOn) setMetronomeOn(false);
+    // Stop stops the click too, whoever started it (owner 2026-11-29, T-098). When playback ends by
+    // itself, only a metronome that Play switched on goes off (timerCallback).
+    setMetronomeOn(false);
     turnedMetronomeOn = false;
     if (savedCountIn >= 0) setIntParam(SonobusAudioProcessor::paramMetCountIn, savedCountIn);
     savedCountIn = -1;
@@ -383,6 +415,7 @@ void ScoreWindow::timerCallback()
             post(var(msg.get()));
         }
     }
+    if (ticks % 30 == 2) postSound(true);   // the mixer's strips changed: the Playback list follows (T-098)
     if (ticks % 30 == 1) {
         StringArray names = (hooks.peerNames && !hooks.practice) ? hooks.peerNames() : StringArray();
         if (names != lastPeers) {

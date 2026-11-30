@@ -72,6 +72,10 @@ private:
 // straight after the count-in if one is running, otherwise at the next bar line.
 double scoreStartOnMetronome(double metronomeBeat, double countInRemaining, int beatsPerBar);
 
+// T-098: the metronome switched on while the score plays on its own clock joins at the score's next
+// bar line. True when that bar line falls in the block of score beats [b0, b1).
+bool scoreBarLineInBlock(double b0, double b1, int beatsPerBar);
+
 // Shared tempo (T-080): anyone in the lesson can change the metronome's tempo. Each change carries
 // a counter; the highest counter wins and ties go to the higher name, so everyone ends on the same
 // tempo even if two people change it at once.

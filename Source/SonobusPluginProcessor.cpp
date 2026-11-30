@@ -122,8 +122,7 @@ static String fxDelayFeedbackKey("fxDelayFeedback");
 static String fxDelayToneKey("fxDelayToneHz");
 static String fxDelayLevelKey("fxDelayLevel");
 static String dockLayoutKey("tinCanDockLayout");
-static String scoreInstrumentKey("scoreInstrument");
-static String scoreInstrumentStateKey("scoreInstrumentState");
+static String scoreSoundKey("scoreSound");   // T-098 (replaces T-086's scoreInstrument keys)
 static String inputInsertsKey("inputInserts");
 static String liveInstrumentKey("liveInstrument");
 static String liveInstrumentStateKey("liveInstrumentState");
@@ -2245,31 +2244,37 @@ TinCan::PluginHost & SonobusAudioProcessor::getPluginHost()
     return *mPluginHost;
 }
 
-bool SonobusAudioProcessor::setScoreInstrument(const String & identifier, String & error)
+bool SonobusAudioProcessor::setScoreSound(int strip, String & error)
 {
     error.clear();
-    auto & host = getPluginHost();
     std::unique_ptr<AudioPluginInstance> inst;
-    if (identifier.isNotEmpty()) {
-        auto desc = host.findByIdentifier(identifier);
-        if (!desc) { error = TRANS("That plugin isn't in the list any more. Find plugins again."); return false; }
-        inst = host.create(*desc, getSampleRate(), getBlockSize(), error);
+    String key;
+    if (strip >= 0) {
+        if (strip >= mNumLiveInstruments.load()) { error = TRANS("There's no Instrument strip") + " " + String(strip + 1) + "."; return false; }
+        auto * src = mLiveInstruments[strip].getPlugin();
+        if (!src) { error = TRANS("Instrument") + " " + String(strip + 1) + " " + TRANS("has no instrument loaded. Load one in the mixer first."); return false; }
+        const auto desc = src->getPluginDescription();
+        const String state = TinCan::PluginHost::saveState(*src);
+        inst = getPluginHost().create(desc, getSampleRate(), getBlockSize(), error);
         if (!inst) return false;
-        // the same plugin again: its sounds as they were left
-        if (identifier == mScoreInstrumentId || mScoreInstrumentId.isEmpty()) TinCan::PluginHost::restoreState(*inst, mScoreInstrumentState);
+        TinCan::PluginHost::restoreState(*inst, state);
+        key = desc.createIdentifierString() + "|" + String(state.hashCode64());
     }
-    if (auto * old = mScorePlayer->getInstrument()) host.closeEditor(old);
     auto old = mScorePlayer->setInstrument(std::move(inst));
     old.reset();
-    if (identifier != mScoreInstrumentId) mScoreInstrumentState.clear();
-    mScoreInstrumentId = identifier;
+    mScoreSoundStrip = strip;
+    mScoreSoundKey = key;
     return true;
 }
 
-String SonobusAudioProcessor::getScoreInstrumentName() const
+void SonobusAudioProcessor::refreshScoreSound()
 {
-    if (mScorePlayer && mScorePlayer->getInstrument()) return mScorePlayer->getInstrument()->getName();
-    return {};
+    if (mScoreSoundStrip < 0) return;
+    String error;
+    auto * src = mScoreSoundStrip < mNumLiveInstruments.load() ? mLiveInstruments[mScoreSoundStrip].getPlugin() : nullptr;
+    if (!src) { setScoreSound(-1, error); return; }   // the strip was emptied: the built-in piano
+    const String key = src->getPluginDescription().createIdentifierString() + "|" + String(TinCan::PluginHost::saveState(*src).hashCode64());
+    if (key != mScoreSoundKey && !setScoreSound(mScoreSoundStrip, error)) setScoreSound(-1, error);
 }
 
 bool SonobusAudioProcessor::setInputInsert(int changroup, int slot, const String & identifier, String & error)
@@ -2383,6 +2388,9 @@ void SonobusAudioProcessor::removeLiveInstrumentTrack(int track)
     }
     const int last = n - 1;
     if (n > 1) mNumLiveInstruments = n - 1;   // strip 1 is always there: removing the only one empties it
+    // T-098: the score played with the removed strip: back to the built-in piano; with a later one: it moved up
+    if (mScoreSoundStrip == track) { String e; setScoreSound(-1, e); }
+    else if (mScoreSoundStrip > track) --mScoreSoundStrip;
     mLiveInstruments[last].gain = 1.0f;
     mLiveInstruments[last].muted = false;
     mMidiRouter.setDevice(last, String());
@@ -2526,11 +2534,6 @@ void SonobusAudioProcessor::restoreInputInserts(const String & json)
             mInputInserts[g].setBypass(s, (bool) o.getProperty("bypass", false));
         }
     }
-}
-
-void SonobusAudioProcessor::showScoreInstrumentWindow()
-{
-    if (auto * inst = mScorePlayer->getInstrument()) getPluginHost().showEditor(*inst, inst->getName() + " - " + TRANS("Score sound"));
 }
 
 float SonobusAudioProcessor::getInputReverbSend(int changroup, bool input)
@@ -8424,10 +8427,51 @@ void SonobusAudioProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer
     mMetronome->setSubdivision(mMetSubdivision.get());
     mMetronome->setCountInBars(mMetCountIn.get());
 
+    // T-098 (owner 2026-11-29): the metronome switched on while the score plays without it waits
+    // silently for the score's next bar line and starts on it, so the clicks line up with the music;
+    // the score then follows the metronome's clock, so the two stay locked.
+    if (metenabled && !mLastMetEnabled && !syncmet && mScorePlayer->isOnOwnClock()) mMetWaitForBar = true;
+    bool metJoinsScore = false;
+    double scoreBeatNow = 0.0;
+    if (mMetWaitForBar) {
+        if (!metenabled || syncmet || !mScorePlayer->isOnOwnClock()) {
+            mMetWaitForBar = false;
+        }
+        else {
+            scoreBeatNow = mScorePlayer->getOwnBeat();
+            const double rate = getSampleRate() > 0 ? getSampleRate() : 48000.0;
+            const double scoreBeatEnd = scoreBeatNow + numSamples * (mettempo > 0 ? mettempo : 100.0) / (60.0 * rate);
+            if (TinCan::scoreBarLineInBlock(scoreBeatNow, scoreBeatEnd, mMetBeatsPerBar.get())) {
+                metJoinsScore = true;
+                mMetWaitForBar = false;
+            }
+            else {
+                metenabled = false;   // not yet: silent this block
+            }
+        }
+    }
+
+    // T-098: playing along with someone else's Play: a running metronome moves onto the score's beats
+    // as soon as the score is going (its clicks jump once, then agree with the music)
+    if (mMetResyncToScore.load(std::memory_order_relaxed)) {
+        if (!metenabled || syncmet) {
+            mMetResyncToScore = false;
+        }
+        else if (mLastMetEnabled && !metJoinsScore && mScorePlayer->isOnOwnClock()) {
+            mMetResyncToScore = false;
+            scoreBeatNow = mScorePlayer->getOwnBeat();
+            mMetronome->startAt(scoreBeatNow);
+            metJoinsScore = true;   // the score follows the metronome from here (below)
+        }
+    }
+
     if (metenabled != mLastMetEnabled) {
         if (metenabled) {
             mMetronome->setGain(metgain, true);
-            if (!syncmet) {
+            if (metJoinsScore) {
+                mMetronome->startAt(scoreBeatNow);   // its bar lines on the score's
+            }
+            else if (!syncmet) {
                 mMetronome->resetRelativeStart();
             }
         } else {
@@ -8439,6 +8483,7 @@ void SonobusAudioProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer
     const bool metRunningOwnClock = metenabled && !syncmet;
     const double metBlockStartBeat = mMetronome->getCurrBeatPos();
     const double metBlockCountIn = mMetronome->getCountInRemaining();
+    if (metJoinsScore) mScorePlayer->followMetronome(metBlockStartBeat - scoreBeatNow);
 
     if (mLastMetEnabled || metenabled) {
         metBuffer.clear(0, numSamples);
@@ -9323,11 +9368,7 @@ void SonobusAudioProcessor::getStateInformationWithOptions(MemoryBlock& destData
     extraTree.setProperty(fxDelayToneKey, mInputDelay.toneHz.load(), nullptr);
     extraTree.setProperty(fxDelayLevelKey, mInputDelay.level.load(), nullptr);
     extraTree.setProperty(dockLayoutKey, mDockLayout, nullptr);
-    if (mScorePlayer && mScorePlayer->getInstrument()) {
-        mScoreInstrumentState = TinCan::PluginHost::saveState(*mScorePlayer->getInstrument());
-    }
-    extraTree.setProperty(scoreInstrumentKey, mScoreInstrumentId, nullptr);
-    extraTree.setProperty(scoreInstrumentStateKey, mScoreInstrumentState, nullptr);
+    extraTree.setProperty(scoreSoundKey, mScoreSoundStrip, nullptr);   // T-098
     extraTree.setProperty(inputInsertsKey, saveInputInserts(), nullptr);
     extraTree.setProperty(liveInstrumentTracksKey, saveLiveInstruments(), nullptr);   // T-087 (replaces the T-086 keys)
     extraTree.setProperty(lastUsernameKey, mCurrentUsername, nullptr);
@@ -9455,15 +9496,6 @@ void SonobusAudioProcessor::setStateInformationWithOptions (const void* data, in
             mInputDelay.level = (float) extraTree.getProperty(fxDelayLevelKey, mInputDelay.level.load());
             mDockLayout = extraTree.getProperty(dockLayoutKey, mDockLayout).toString();
             {
-                // the score's VST3 instrument and its sounds (T-086); a missing plugin leaves the built-in sounds
-                const String id = extraTree.getProperty(scoreInstrumentKey, String()).toString();
-                const String state = extraTree.getProperty(scoreInstrumentStateKey, String()).toString();
-                if (id.isNotEmpty() && id != mScoreInstrumentId && MessageManager::getInstanceWithoutCreating() != nullptr
-                    && MessageManager::getInstance()->isThisTheMessageThread()) {
-                    String err;
-                    mScoreInstrumentState = state;
-                    if (!setScoreInstrument(id, err)) { mScoreInstrumentId = id; DBG("score instrument: " << err); }
-                }
                 // each input's VST3 effects (T-086)
                 if (MessageManager::getInstanceWithoutCreating() != nullptr && MessageManager::getInstance()->isThisTheMessageThread())
                     restoreInputInserts(extraTree.getProperty(inputInsertsKey, String()).toString());
@@ -9480,6 +9512,10 @@ void SonobusAudioProcessor::setStateInformationWithOptions (const void* data, in
                         tracks = JSON::toString(var(one), true);
                     }
                     restoreLiveInstruments(tracks);
+                    // what the score plays with (T-098), now the strips are back; an empty strip: built-in
+                    const int strip = (int) extraTree.getProperty(scoreSoundKey, -1);
+                    String err;
+                    if (strip >= 0 && !setScoreSound(strip, err)) { setScoreSound(-1, err); DBG("score sound: " << err); }
                 }
             }
 

@@ -360,11 +360,18 @@ public:
 
     // VST3 plugins (T-086): the host (found plugins, plugin windows), made on first use (message thread)
     TinCan::PluginHost & getPluginHost();
-    // the score's instrument: a found VST3 instrument (its identifier), or empty for the built-in
-    // sounds. False with error when it can't start. Its sound settings are kept with the app's settings.
-    bool setScoreInstrument(const String & identifier, String & error);
-    String getScoreInstrumentName() const;
-    void showScoreInstrumentWindow();
+    // What the score plays with (T-098, owner 2026-11-29): the built-in piano (-1) or one of the
+    // mixer's Instrument strips (0-3). A strip's VST plays the score through its own copy of that
+    // strip's plugin, with the strip's sound settings, on this computer only: the score's sound is
+    // never sent to the others (owner 2026-11-17), while what you play live on the strip still is.
+    // False with error when that strip is empty or its plugin can't start. Message thread.
+    bool setScoreSound(int strip, String & error);
+    int getScoreSound() const { return mScoreSoundStrip; }
+    // before playing: the copy follows the strip if its plugin or settings changed since
+    void refreshScoreSound();
+    // T-098 (playing together): the score was started by someone else in the lesson, with no count-in;
+    // a metronome that's already running moves onto its beats at once, so clicks and music agree
+    void requestMetronomeResync() { mMetResyncToScore = true; }
 
     // VST3 effects on an input strip (T-086): slot 0 or 1; an empty identifier empties the slot
     bool setInputInsert(int changroup, int slot, const String & identifier, String & error);
@@ -1127,6 +1134,8 @@ private:
     float mLastInMonPan1 = -1.0f;
     float mLastInMonPan2 = 1.0f;
     bool mLastMetEnabled = false;
+    bool mMetWaitForBar = false;   // T-098: switched on during score playback, waiting for its bar line
+    std::atomic<bool> mMetResyncToScore { false };   // T-098: line up a running metronome with the score
     bool mLastMainReverbEnabled = false;
     bool mReverbParamsChanged = false;
     bool mLastHasMainFx = false;
@@ -1389,7 +1398,8 @@ private:
     std::unique_ptr<SonoAudio::Metronome> mMetronome;
     std::unique_ptr<TinCan::ScorePlayer> mScorePlayer;   // T-080
     std::unique_ptr<TinCan::PluginHost> mPluginHost;     // T-086
-    String mScoreInstrumentId, mScoreInstrumentState;    // kept while it isn't loaded (not found yet)
+    int mScoreSoundStrip = -1;                           // T-098: -1 built-in piano, else the strip copied
+    String mScoreSoundKey;                               // the plugin and settings last copied
     TinCan::InsertChain mInputInserts[MAX_CHANGROUPS];   // T-086: each input's VST3 effects
     TinCan::LiveInstrument mLiveInstruments[TinCan::MidiRouter::maxTracks];   // T-086/T-087: the Instrument strips
     std::atomic<int> mNumLiveInstruments { 1 };

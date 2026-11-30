@@ -46,11 +46,10 @@ public:
 private:
     class Browser;
 
-    // the Sound menu (T-086), opened from the page's sound icon: built-in sounds or a VST3
-    // instrument, its window, finding plugins
-    void showSoundMenu();
-    // the page draws the sound icon and the dock icons (T-089); these tell it what to show
-    void postSound();
+    // what the score can play with (T-098): the built-in piano and the mixer's Instrument strips,
+    // for the Playback tab's list; sent again when the strips change (onlyIfChanged)
+    void postSound(bool onlyIfChanged = false);
+    String lastSoundList;
     void postDock(bool docked, bool canDock);
 
     void timerCallback() override;

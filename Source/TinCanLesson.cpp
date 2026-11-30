@@ -84,6 +84,9 @@ std::unique_ptr<LessonView> LessonView::create(SonobusAudioProcessor & processor
     auto page = VideoTilesView::create(address, info.practice ? VideoInfo() : video, info.myName,
                                        info.practice ? "&practice=1" : "");
     if (!page) return nullptr;
+    // T-098 (owner 2026-11-29): a small window zooms out instead of overlapping. The height is what the
+    // mixer needs: below about 820 its strips were squeezed and their labels drew over each other.
+    page->setFitSize(1060, 820);
     return std::unique_ptr<LessonView>(new LessonView(processor, std::move(page), info, std::move(hooks)));
 }
 
@@ -478,6 +481,7 @@ void LessonView::showMixerWindow(bool show)
         if (address.isNotEmpty())
             p = VideoTilesView::create(address, VideoInfo(), info.myName, String(info.practice ? "&practice=1" : "") + "&mixer=1");
         if (!p) { mixerOut = false; sendState(); return; }
+        p->setFitSize(820, 720);   // T-098: the mixer on its own, its strips at full height
         p->onMessage = [this](const var & message) { handleMessage(message); };
         mixerWindow = std::make_unique<MixerWindow>(std::move(p));
         Component::SafePointer<LessonView> safeThis(this);

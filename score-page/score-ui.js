@@ -239,6 +239,9 @@
     send({ t: "send", data: JSON.stringify({ k: "sum", d: S.digest(state) }) });
   }, 2000);
 
+  // a message for the others in the lesson (the app drops it in Practice mode)
+  function sendPeer(obj) { send({ t: "send", data: JSON.stringify(obj) }); }
+
   function receivePeer(from, data) {
     let msg;
     try { msg = JSON.parse(data); } catch (e) { return; }
@@ -255,6 +258,13 @@
         }
       }
       if (changed) { fixSelection(); render(); }
+    }
+    else if (msg.k === "play" && typeof msg.from === "string" && msg.from.length <= 64 && (msg.to === null || (typeof msg.to === "string" && msg.to.length <= 64))) {
+      // T-098: the other person pressed Play: the same bars here, on this computer's own sound
+      if (!rec) startPlay({ from: msg.from, to: msg.to, loop: msg.loop === true, by: lastHeardFrom });
+    }
+    else if (msg.k === "stop") {
+      if (playing && !rec) stopPlay(true);
     }
     else if (msg.k === "sum" && typeof msg.d === "string") {
       if (msg.d === S.digest(state)) { fullBackoff = 3000; }
@@ -1230,17 +1240,27 @@
   // playing
   // ---------------------------------------------------------------------------
   // false when it didn't start (nothing to play, or Loop refused)
-  function startPlay() {
+  // spec (T-098, playing together): what someone else in the lesson is playing, {from, to, loop, by}
+  // (measure ids; to null = to the end). It starts at once, with no count-in, and isn't sent back.
+  function startPlay(spec) {
     if (!host || !lastView || !lastView.measures.length) return false;
     // T-093: the chosen bars only, or from the selected bar to the end
-    const ms = lastView.measures, span = barSpan();
-    const from = span ? ms[span.i0] : (cursor && measureOf(cursor.m)) || ms[0];
-    const last = span ? ms[span.i1] : ms[ms.length - 1];
+    const ms = lastView.measures, span = spec ? null : barSpan();
+    let from, last;
+    if (spec) {
+      from = measureOf(spec.from);
+      last = spec.to ? measureOf(spec.to) : ms[ms.length - 1];
+      if (!from || !last || last.index < from.index) return false;   // their score isn't ours yet
+    } else {
+      from = span ? ms[span.i0] : (cursor && measureOf(cursor.m)) || ms[0];
+      last = span ? ms[span.i1] : ms[ms.length - 1];
+    }
+    const useLoop = spec ? !!spec.loop : loop;
     const to = last.beat + last.len / S.PPQ;
     // Loop: over and over with a 1-bar break between (owner 2026-11-28). The break is one bar of the
     // bars' time signature, so the bars have to share one, and every pass starts on a bar line.
     let gap = 0;
-    if (loop) {
+    if (useLoop) {
       const one = ms.slice(from.index, last.index + 1).every((m) => m.time[0] === from.time[0] && m.time[1] === from.time[1]);
       if (!one) { flash("Loop needs bars in one time signature. Choose fewer bars."); return false; }
       gap = from.len / S.PPQ;
@@ -1255,20 +1275,55 @@
     const quarters = (from.time[0] * 4) / from.time[1];
     send({
       t: "play", events: evs.slice(0, 20000), end: to - from.beat,
-      bpb: Number.isInteger(quarters) ? quarters : 0, click: $("#click").getAttribute("aria-pressed") === "true",
+      bpb: Number.isInteger(quarters) ? quarters : 0,
+      click: spec ? false : $("#click").getAttribute("aria-pressed") === "true",
       program: 0,   // piano (the sound picker is gone for now, owner 2026-11-17)
       loop: gap,
+      join: !!spec,   // T-098: a running metronome lines up with what the other person started
     });
     playTo = to - from.beat;
     playFrom = from.beat;
     playing = true;
     playPos = null;
     passStarted = false;
+    // T-098: told to the others once the music really starts (after any count-in), so they start with it
+    announce = spec ? null : { from: from.id, to: span ? last.id : null, loop: useLoop };
+    playingWith = spec ? String(spec.by || "").slice(0, 80) : "";
     syncPlayButton();
+    updateStatus();
     return true;
   }
+  let announce = null;     // what to tell the others when our playback reaches its first beat (T-098)
+  let playingWith = "";    // whose Play we're following (T-098)
   let passStarted = false;   // the first pass has begun (before it, no "Break" in the status)
   let playFrom = 0;
+
+  // The Score's three tabs (owner 2026-11-29, T-098). The last one used is remembered on this computer.
+  function showTab(id, focus) {
+    for (const t of document.querySelectorAll("#tabs .tab")) {
+      const on = t.id === id;
+      t.setAttribute("aria-selected", String(on));
+      t.tabIndex = on ? 0 : -1;
+      $("#" + t.getAttribute("aria-controls")).hidden = !on;
+      if (on && focus) t.focus();
+    }
+    try { localStorage.setItem("canduet-score-tab", id); } catch (e) { /* not kept: fine */ }
+    render();
+  }
+  function bindTabs() {
+    const tabs = [...document.querySelectorAll("#tabs .tab")];
+    for (const t of tabs) {
+      t.addEventListener("click", () => showTab(t.id, false));
+      t.addEventListener("keydown", (e) => {
+        const i = tabs.indexOf(t);
+        const next = e.key === "ArrowRight" ? tabs[(i + 1) % tabs.length] : e.key === "ArrowLeft" ? tabs[(i + tabs.length - 1) % tabs.length] : null;
+        if (next) { e.preventDefault(); e.stopPropagation(); showTab(next.id, true); }
+      });
+    }
+    let saved = null;
+    try { saved = localStorage.getItem("canduet-score-tab"); } catch (e) { saved = null; }
+    if (saved && tabs.some((t) => t.id === saved) && saved !== "tabW") showTab(saved, false);
+  }
   // T-093: Loop on or off. While the bars play, they start again with the new choice.
   function toggleLoop() {
     loop = !loop;
@@ -1277,15 +1332,26 @@
     render();
     updateStatus();
   }
-  function stopPlay() {
+  // fromPeer (T-098): the other person pressed Stop; ours isn't sent back
+  function stopPlay(fromPeer) {
     send({ t: "stop" });
+    if (fromPeer !== true && !rec && (playing || announce)) sendPeer({ k: "stop" });
+    announce = null;
+    playingWith = "";
     if (rec) finishRecord(playPos !== null ? playPos - playFrom : rec.last);
     playing = false;
     playPos = null;
     syncPlayButton();
     drawOverlay();
   }
+  // Owner 2026-11-29 (T-098): pressing the middle of Stop did nothing. The icon was rewritten on
+  // every position message (30 a second), so the press began on an icon that was gone when the
+  // button was released. The buttons are only rewritten when their state changes.
+  let playButtonState = "";
   function syncPlayButton() {
+    const key = (playing ? "p" : "") + (rec ? "r" : "");
+    if (key === playButtonState) return;
+    playButtonState = key;
     const b = $("#play");
     // round icons (T-089): play becomes stop while it plays; record becomes stop while it records
     const PLAY = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5 19.5 12 7 19.5z" fill="currentColor" stroke="none"/></svg>';
@@ -1294,7 +1360,7 @@
     const on = playing && !rec;
     b.setAttribute("aria-pressed", String(on));
     b.innerHTML = on ? STOP : PLAY;
-    b.title = on ? "Stop (Space)" : "Play from the selected bar (Space)";
+    b.title = on ? "Stop (Space)" : "Play the chosen bars, or from the selected bar to the end (Space)";
     b.setAttribute("aria-label", on ? "Stop" : "Play");
     b.disabled = !!rec;
     const r = $("#rec");
@@ -1362,7 +1428,8 @@
     else s = "Waiting for the others";
     if (playing && countIn > 0) s = "Count-in…";
     else if (rec) s = "● Recording — play now";
-    else if (playing && loop && playTo !== null && passStarted) s = playPos === null ? "Break: in again next bar" : "On repeat";
+    else if (playing && loop && playTo !== null && passStarted && !playingWith) s = playPos === null ? "Break: in again next bar" : "On repeat";
+    else if (playing && playingWith) s = "Playing along with " + playingWith;
     $("#status").textContent = s;
   }
   setInterval(updateStatus, 2000);
@@ -1461,6 +1528,7 @@
     });
     $("#play").addEventListener("click", () => (playing ? stopPlay() : startPlay()));
     $("#loop").addEventListener("click", toggleLoop);
+    bindTabs();
     $("#clearBars").addEventListener("click", () => { bars = null; render(); });
     $("#helpBtn").addEventListener("click", () => {
       const open = $("#help").hidden;
@@ -2460,7 +2528,8 @@
     $("#closeBtn").hidden = !docked;   // its own window has the title bar's close
   }
   if (host) {
-    $("#soundBtn").addEventListener("click", () => send({ t: "soundMenu" }));
+    // what the score plays with (T-098): the built-in piano or a mixer Instrument strip's VST
+    $("#playWith").addEventListener("change", (e) => send({ t: "sound", strip: +e.target.value }));
     $("#dockBtn").addEventListener("click", () => send({ t: "dockToggle" }));
     $("#closeBtn").addEventListener("click", () => send({ t: "dockClose" }));
   }
@@ -2494,11 +2563,18 @@
         if (typeof m.bpm === "number") setTempo(m.bpm);
         break;
       case "sound": {
-        const b = $("#soundBtn");
-        const name = typeof m.name === "string" && m.name ? m.name.slice(0, 120) : "built-in";
-        b.title = "Sound: " + name + ". Click to choose the built-in sounds or a VST3 instrument";
-        b.setAttribute("aria-label", "Sound: " + name);
-        b.hidden = false;
+        // the Playback tab's list (T-098): built-in piano and the mixer's Instrument strips; an empty
+        // strip can't be chosen until a VST is loaded on it
+        if (!Array.isArray(m.list)) break;
+        const pick = $("#playWith");
+        pick.textContent = "";
+        for (const o of m.list.slice(0, 8)) {
+          if (!o || !Number.isInteger(o.id) || typeof o.name !== "string") continue;
+          const opt = new Option(o.name.slice(0, 120), String(o.id), false, o.id === m.current);
+          opt.disabled = !!o.empty;
+          pick.add(opt);
+        }
+        pick.value = String(Number.isInteger(m.current) ? m.current : -1);
         break;
       }
       case "dock":
@@ -2509,12 +2585,13 @@
           countIn = typeof m.countIn === "number" ? m.countIn : 0;
           if (!m.playing) {
             if (rec) finishRecord(playPos !== null ? playPos - playFrom : rec.last);
-            if (playing) { playing = false; playPos = null; syncPlayButton(); updateStatus(); }
+            if (playing) { playing = false; playPos = null; announce = null; playingWith = ""; syncPlayButton(); updateStatus(); }
           } else {
             playing = true;
             const wasBreak = playPos === null;
             playPos = m.beat >= 0 && (playTo === null || m.beat < playTo - 1e-6) ? m.beat + playFrom : null;
             if (playPos !== null) passStarted = true;
+            if (announce && m.beat >= 0 && !rec) { sendPeer({ k: "play", ...announce }); announce = null; }
             if (loop && wasBreak !== (playPos === null)) updateStatus();   // into or out of the break (T-093)
             syncPlayButton();
           }

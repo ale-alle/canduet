@@ -131,6 +131,16 @@ void Metronome::resetRelativeStart(double startBeatPos)
     mCountInRemaining.store(mClock.getCountInRemaining(), std::memory_order_relaxed);
 }
 
+void Metronome::startAt(double beatPos)
+{
+    mClock.setBeatsPerBar(mBeatsPerBar);
+    mClock.setCountInBars(0);
+    mClock.restart();
+    mClock.setPosition(beatPos > 0.0 ? beatPos : 0.0);
+    mCurrBeatPos.store(mClock.getPosition(), std::memory_order_relaxed);
+    mCountInRemaining.store(mClock.getCountInRemaining(), std::memory_order_relaxed);
+}
+
 void Metronome::setRemainRatios(double barRemain, double beatRemain)
 {
     // kept for compatibility: place the clock at the matching point of the current bar

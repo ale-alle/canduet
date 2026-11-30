@@ -131,6 +131,14 @@ double scoreStartOnMetronome(double metronomeBeat, double countInRemaining, int 
     return std::max(startBar * beatsPerBar, metronomeBeat - 0.02 * beatsPerBar);
 }
 
+bool scoreBarLineInBlock(double b0, double b1, int beatsPerBar)
+{
+    if (!(b1 > b0) || b0 < 0.0) return false;
+    if (beatsPerBar < 1) beatsPerBar = 1;
+    const double next = std::ceil((b0 - 1e-9) / beatsPerBar) * beatsPerBar;   // the first bar line at or after b0
+    return next < b1;
+}
+
 namespace TempoWire {
 
 std::string encode(double bpm, int64_t seq)

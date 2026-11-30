@@ -45,6 +45,7 @@ struct InternalWebViewType
     virtual void setWebViewSize (int, int) = 0;
 
     virtual void postWebMessage (const String&) {}  // Tin Can patch
+    virtual void setZoom (double) {}                 // Tin Can patch (T-098)
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (InternalWebViewType)
 };
@@ -463,6 +464,13 @@ public:
     {
         if (webView != nullptr)
             webView->PostWebMessageAsString (message.toWideCharPointer());
+    }
+
+    void setZoom (double z) override  // Tin Can patch (T-098): applied now, or once the controller exists
+    {
+        zoomFactor = z;
+        if (webViewController != nullptr)
+            webViewController->put_ZoomFactor (zoomFactor);
     }
 
     void goToURL (const String& url, const StringArray* headers, const MemoryBlock* postData) override
@@ -896,6 +904,8 @@ private:
                             {
                                 weakThis->webViewController = controller;
                                 controller->get_CoreWebView2 (weakThis->webView.resetAndGetPointerAddress());
+                                if (weakThis->zoomFactor != 1.0)
+                                    controller->put_ZoomFactor (weakThis->zoomFactor);  // Tin Can patch (T-098)
 
                                 if (weakThis->webView != nullptr)
                                 {
@@ -1002,6 +1012,7 @@ private:
 
     WebViewHandle webViewHandle;
     ComSmartPtr<ICoreWebView2Controller> webViewController;
+    double zoomFactor = 1.0;  // Tin Can patch (T-098)
     ComSmartPtr<ICoreWebView2> webView;
 
     EventRegistrationToken navigationStartingToken   { 0 },
@@ -1198,6 +1209,20 @@ void WebBrowserComponent::parentHierarchyChanged()
 void WebBrowserComponent::resized()
 {
     browser->getInternalWebView().setWebViewSize (getWidth(), getHeight());
+
+    // Tin Can patch (T-098): small rooms zoom the page out instead of crowding it
+    if (tinCanFitWidth > 0 && tinCanFitHeight > 0 && getWidth() > 0 && getHeight() > 0)
+        browser->getInternalWebView().setZoom (jlimit (tinCanFitMin, 1.0, jmin (getWidth() / (double) tinCanFitWidth,
+                                                                            getHeight() / (double) tinCanFitHeight)));
+}
+
+void WebBrowserComponent::setFitSize (int width, int height, double minZoom)  // Tin Can patch (T-098)
+{
+    tinCanFitWidth = jmax (0, width);
+    tinCanFitHeight = jmax (0, height);
+    tinCanFitMin = jlimit (0.25, 1.0, minZoom);
+    if (tinCanFitWidth == 0 || tinCanFitHeight == 0) browser->getInternalWebView().setZoom (1.0);
+    resized();
 }
 
 void WebBrowserComponent::visibilityChanged()

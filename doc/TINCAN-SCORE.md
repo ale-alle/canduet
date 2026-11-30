@@ -26,7 +26,9 @@ One staff of music that everyone in the lesson writes in together, played on eac
 - **Bars:**
   - Time signature and key from the selected bar onwards.
   - **+ Bar** adds a bar after the selected one; **− Bar** removes the selected bar. Writing past the last bar adds one.
-- **Sound:** a piano, played by each computer for itself (owner decision). Nothing goes to the others.
+- **Sound:** played by each computer for itself (owner decision 2026-11-17). Nothing goes to the others.
+  - **Plays with** (Playback tab, T-098): the **built-in piano**, or one of the mixer's **Instrument strips**. Choosing a strip gives the score its own copy of that strip's VST, with the strip's sound settings, copied again at Play if they changed. The copy plays only on this computer; what you play live on the strip still goes to the others. An empty strip can't be chosen; a strip that's removed or emptied falls back to the built-in piano. (This replaces T-086's separate VST loader in the Score.)
+  - **Playing together** (T-098, owner 2026-11-29): in a lesson, **Play or Stop from either person** plays or stops the same bars (and Loop) on both computers, each on its own sound. The other side starts the moment the first one's music reaches its first beat (after any count-in), so it hears the first person's live playing in time with its own copy; the status says "Playing along with *name*". A running metronome on that side moves onto the music's beats. Nothing is sent as audio.
 - **Recording** (**● Rec** or **R**; R, Space or ■ Stop ends it):
   - Recording starts at the selected bar, after a count-in of **1 or 2 bars** of clicks (your choice by the button). Play your MIDI keyboard in time.
   - Each key's press and release are moved to the nearest **8th or 16th** (your choice, "shortest note"). Keys pressed together become a chord, as long as its longest note. A note lasts at most until the next one starts.
@@ -35,9 +37,12 @@ One staff of music that everyone in the lesson writes in together, played on eac
   - Timing: the app stamps each key with its beat on the audio thread, on the same clock as the metronome. So the notes don't depend on how fast the window updates.- **Tempo:**
   - The box shows the metronome's tempo, and changing it changes the metronome.
   - **Anyone in the lesson can change the tempo, and everyone's metronome follows.** This works from the Metronome tab too.
+- **Tabs** (T-098, owner 2026-11-29): **Writing**, **Playback & recording** and **Saving & exporting** are tabs; the last one used is remembered. Keys work whichever tab is open.
 - **Play** (**Space**):
   - Plays from the selected bar. With **Click** on, the metronome starts with its count-in and the music starts after it. If the metronome is already going, the music starts at the next bar.
   - Playback follows the metronome's tempo as it changes. It stops at the end, and switches the metronome off again if Play switched it on.
+  - **Stop** (T-098) stops the metronome too, whoever started it. (When playback ends by itself, only a metronome Play switched on goes off.)
+  - **The metronome switched on during playback** (T-098) waits for the music's next bar line and starts on it, then the score follows its clock, so they stay together. Play tells the metronome the bar length even with Click off, for this.
 - **Choosing bars and looping them** (T-093, owner 2026-11-28):
   - **Bars** tool (**M**): click a bar to choose it; drag across bars, or Shift+click another bar, to choose the bars between. From the keyboard: **← →** pick the bar before or after, **Shift+← →** choose more. They show tinted purple, and the bar shows "Bar 2" or "Bars 2–5". **✕**, or **Esc** with nothing selected, forgets them.
   - With bars chosen, **Play** plays only those bars and stops at the end of the last one (a note held past it stops at its bar line). With none chosen, Play works as before: from the selected bar to the end.

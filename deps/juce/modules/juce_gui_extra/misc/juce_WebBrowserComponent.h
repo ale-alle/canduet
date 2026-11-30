@@ -224,6 +224,13 @@ public:
     */
     void postWebMessage (const String& message);
 
+    /** Tin Can patch (T-098): the page is laid out for at least width x height logical pixels; in a
+        smaller component the whole page is zoomed out to fit (like the browser's own zoom, so the page
+        sees a full-size viewport), down to minZoom, and back to 100% when there's room. 0 x 0: off.
+        WebView2 only.
+    */
+    void setFitSize (int width, int height, double minZoom = 0.6);
+
     /** Clear cookies that the OS has stored for the WebComponents of this application */
     static void clearCookies();
 
@@ -285,6 +292,9 @@ public:
     class Pimpl;
 
 private:
+    int tinCanFitWidth = 0, tinCanFitHeight = 0;   // Tin Can patch (T-098)
+    double tinCanFitMin = 0.6;
+
     std::unique_ptr<AccessibilityHandler> createAccessibilityHandler() override
     {
         return std::make_unique<AccessibilityHandler> (*this, AccessibilityRole::group);

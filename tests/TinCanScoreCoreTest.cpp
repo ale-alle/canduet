@@ -276,10 +276,39 @@ void testScheduleLoopBoundariesAndJumps()
     }
 }
 
+// T-098: the metronome switched on mid-playback joins at the next bar line: exactly one block per
+// bar says "here", it's the block holding the bar line, whatever the block size
+void testMetronomeJoinsAtBarLine()
+{
+    for (int block : { 1, 64, 333, 512, 4096 }) {
+        const double bps = 113.0 / 60.0 / 44100.0;
+        double b = 1.3;   // switched on during beat 2 of bar 1
+        std::vector<double> joins;
+        for (int k = 0; k < 2000000 && b < 22.0; ++k) {   // up to beat 22: bar lines 4-20
+            double b1 = b + block * bps;
+            if (scoreBarLineInBlock(b, b1, 4)) joins.push_back(b);
+            b = b1;
+        }
+        // bar lines at 4, 8, 12, 16, 20: one block each, holding it
+        CHECK(joins.size() == 5);
+        for (size_t i = 0; i < joins.size(); ++i) {
+            double line = 4.0 * (i + 1);
+            CHECK(joins[i] <= line + 1e-9 && line < joins[i] + block * bps);
+        }
+    }
+    CHECK(scoreBarLineInBlock(8.0, 8.01, 4));      // a block starting on the bar line
+    CHECK(!scoreBarLineInBlock(8.01, 8.5, 4));
+    CHECK(scoreBarLineInBlock(2.9, 3.1, 3));       // 3/4
+    CHECK(scoreBarLineInBlock(0.5, 1.5, 0));       // no bar length: every beat
+    CHECK(!scoreBarLineInBlock(-1.0, 0.5, 4));     // count-in
+    CHECK(!scoreBarLineInBlock(5.0, 5.0, 4));
+}
+
 }
 
 void runScoreCoreTests()
 {
+    testMetronomeJoinsAtBarLine();
     testScheduleLoopBoundariesAndJumps();
     testScheduleLoopEveryPassOnTime();
     testScheduleLoopSampleBlocksAndCountIn();
