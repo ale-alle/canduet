@@ -19,6 +19,15 @@
 // a web page itself (nothing native can be drawn over a WebView2), which asks for them by message.
 namespace TinCan {
 
+// T-099 (owner 2026-11-30): a tool made of components says the size it's comfortable at; in less
+// room the dock shows it scaled down as a whole (down to 60%), like the web pages' zoom (T-098), so
+// nothing overlaps. Every tool a DockableWindow holds that implements this gets it automatically.
+struct ComfortableSize
+{
+    virtual ~ComfortableSize() = default;
+    virtual juce::Point<int> getComfortableSize() const = 0;
+};
+
 class DockHolder : public Component
 {
 public:
@@ -27,6 +36,11 @@ public:
 
     void setBody(Component * body);   // not owned
     Component * getBody() const { return body; }
+
+    // T-099: the tool (and the corner icons) is scaled to fit when the holder is smaller than this;
+    // 0 x 0: never scaled (web pages zoom themselves instead)
+    void setFitSize(int width, int height, double minScale = 0.6);
+    double getScale() const { return scale; }
 
     // docked: pop out and close; in its own window: dock in (when there is a lesson)
     void setDocked(bool docked);
@@ -55,6 +69,10 @@ private:
     String title;
     Component * body = nullptr;
     bool docked = false, canDock = false;
+    // the tool and the corner icons live in here, scaled as one (T-099)
+    Component inner;
+    int fitW = 0, fitH = 0;
+    double fitMin = 0.6, scale = 1.0;
     IconCircle dockButton, closeButton;
     std::function<void(bool, bool)> bodyControls;
 

@@ -497,6 +497,7 @@ body.side-on #endNote, body.side-on #toast { left: 12px; transform: none; max-wi
 #ask { position: fixed; inset: 0; z-index: 45; background: transparent; }
 #ask[hidden] { display: none; }
 #ask .pop { position: fixed; display: flex; left: auto; top: auto; right: 12px; bottom: var(--askb, 80px); width: min(380px, calc(100vw - 32px)); max-height: none; }
+html.app-tips [data-tip]:hover::before, html.app-tips [data-tip]:focus-visible::before { display: none !important; }   /* T-099: the app draws tips */
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 </style>
 </head>
@@ -509,7 +510,7 @@ body.side-on #endNote, body.side-on #toast { left: 12px; transform: none; max-wi
       <h3>The string is your connection</h3>
       <p id="connP"></p>
       <div class="kv t-only" id="connKv"></div>
-      <div class="acts"><button class="pill" type="button" id="connFlip">Audio options</button></div>
+      <div class="acts"><button class="pill" type="button" id="connFlip" data-tip="Connection details and audio quality for this lesson">Audio options</button></div>
     </div>
 
     <div class="others" id="others">
@@ -525,8 +526,8 @@ body.side-on #endNote, body.side-on #toast { left: 12px; transform: none; max-wi
               <li><i data-i="check"></i><span>Your microphone</span><span class="meter"><i data-meter="me"></i></span></li>
             </ul>
             <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center">
-              <button class="btn ghost sm" type="button" data-act="setup">Check my sound</button>
-              <button class="btn ghost sm" type="button" data-act="tools">Tune up while you wait</button>
+              <button class="btn ghost sm" type="button" data-act="setup" data-tip="Check your microphone, headphones and sound while you wait">Check my sound</button>
+              <button class="btn ghost sm" type="button" data-act="tools" data-tip="Open the tuner and keyboard while you wait">Tune up while you wait</button>
             </div>
           </div>
           <div class="waitbox" id="problemBox" hidden>
@@ -535,7 +536,7 @@ body.side-on #endNote, body.side-on #toast { left: 12px; transform: none; max-wi
             <ul class="checks">
               <li class="num"><i>1</i><span>Check this computer is online: open any website.</span></li>
               <li class="num"><i>2</i><span>Still stuck? Leave, then press Join lesson again in My lessons.</span></li>
-              <li class="num"><i>3</i><span>Tell the other person, or <button class="link" type="button" data-act="help">get help</button>. They can see the lesson too.</span></li>
+              <li class="num"><i>3</i><span>Tell the other person, or <button class="link" type="button" data-act="help" data-tip="Help with joining, sound and video (opens in your browser)">get help</button>. They can see the lesson too.</span></li>
             </ul>
           </div>
         </div>
@@ -548,7 +549,7 @@ body.side-on #endNote, body.side-on #toast { left: 12px; transform: none; max-wi
           <div class="avatar"><span id="selfInit">?</span></div>
           <video class="cam" autoplay playsinline muted hidden aria-label="Your camera"></video>
           <div class="label"><span class="nm">You</span><span class="meter"><i data-meter="me"></i></span><span class="off" id="selfOff" hidden>Muted</span></div>
-          <div class="tbtns ctl"><button class="tbtn" type="button" data-pop="mixer" data-anchor="mixBtn"><i data-i="mixer"></i>My sound</button></div>
+          <div class="tbtns ctl"><button class="tbtn" type="button" data-pop="mixer" data-anchor="mixBtn" data-tip="Open the mixer: your inputs, levels and what you hear"><i data-i="mixer"></i>My sound</button></div>
         </div></div>
       </article>
     </div>
@@ -623,7 +624,7 @@ body.side-on #endNote, body.side-on #toast { left: 12px; transform: none; max-wi
   </div>
   <div class="pop" id="pop-cam" role="dialog" aria-label="Your camera">
     <h3 class="hic" title="Your camera"><i data-i="video"></i><span class="sr">Your camera</span></h3>
-    <div class="opt"><label for="camSel">Camera</label><select class="nsel" id="camSel"></select></div>
+    <div class="opt"><label for="camSel">Camera</label><select class="nsel" id="camSel" data-tip="Which camera the others see"></select></div>
     <div class="line"><span>Mirror my own picture<small>Others always see you the right way round</small></span><input type="checkbox" class="sw" id="mirror" checked aria-label="Mirror my own picture"></div>
     <p class="hint">A second camera for your hands or pedals is under Share.</p>
   </div>
@@ -634,12 +635,12 @@ body.side-on #endNote, body.side-on #toast { left: 12px; transform: none; max-wi
   <div class="pop" id="pop-rec" role="dialog" aria-label="Record this lesson">
     <h3>Record this lesson?</h3>
     <p id="recAskP">We'll ask everyone first. Recording starts only when everyone says yes, and anyone can stop it. Each of you keeps your own copy on your own computer. Nothing is uploaded.</p>
-    <div class="acts"><button class="pill" type="button" data-act="closepop">Not now</button><button class="btn sm" type="button" data-act="recask">Ask to record</button></div>
+    <div class="acts"><button class="pill" type="button" data-act="closepop" data-tip="Close without recording">Not now</button><button class="btn sm" type="button" data-act="recask" data-tip="Ask everyone in the lesson; recording starts when all agree">Ask to record</button></div>
   </div>
   <form class="pop" id="pop-mark" role="dialog" aria-label="Mark a highlight">
     <h3 class="hic" title="Mark this moment"><i data-i="flag"></i><span class="sr">Mark this moment</span></h3>
     <div class="opt"><label for="markIn">What happened? (optional)</label><input type="text" id="markIn" maxlength="80" autocomplete="off" placeholder="Good run-through"></div>
-    <div class="acts"><button class="btn sm" type="submit">Save highlight</button></div>
+    <div class="acts"><button class="btn sm" type="submit" data-tip="Mark this moment in the recording, with the name you typed">Save highlight</button></div>
   </form>
   <div class="pop" id="pop-set" role="dialog" aria-label="Quick settings">
     <h3 class="hic" title="Quick settings"><i data-i="settings"></i><span class="sr">Quick settings</span></h3>
@@ -1483,7 +1484,7 @@ body.side-on #endNote, body.side-on #toast { left: 12px; transform: none; max-wi
     const scale = bus ? scaleHtml(bus.ticks, bus.toPos) : scaleHtml([12, 6, 0, -6, -12, -24, -40], inGainToPos);
     el.innerHTML = `<div class="lk"></div>
       <div class="fx${bus ? " none" : ""}">${bus && typeof bus.n === "number" ? '<div class="instw"><button class="instb" type="button" aria-haspopup="menu"></button><button class="devb" type="button" aria-haspopup="menu">All keyboards</button></div>' : ""}${FX.map((f) => `<div class="fxr" data-e="${f.id}"><span class="knw"><span class="kn" role="slider" tabindex="0" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></span></span><button class="fxb" type="button" aria-haspopup="dialog" aria-expanded="false">${svgIcon(f.id)}</button></div>`).join("")}</div>
-      <div class="slots${bus ? " none" : ""}">${[0, 1].map((s) => `<button class="slb" type="button" data-s="${s}" aria-haspopup="menu">${svgIcon("plug")}</button>`).join("")}</div>
+      <div class="slots${bus ? " none" : ""}">${[0, 1].map((s) => `<button class="slb" type="button" data-s="${s}" aria-haspopup="menu" data-tip="Add a VST3 effect to this input">${svgIcon("plug")}</button>`).join("")}</div>
       <div class="pn${bus ? " none" : ""}"><input type="range" class="p" min="-1" max="1" step="0.01"><output></output></div>
       <div class="fz"><div class="scale">${scale}</div><div class="fader"><input type="range" class="g" min="0" max="1" step="0.001"></div>
         <div class="mt">${'<span class="vu"><i></i></span>'.repeat(bars)}</div></div>
@@ -2185,6 +2186,66 @@ body.side-on #endNote, body.side-on #toast { left: 12px; transform: none; max-wi
     })
     .catch(() => { state.phase = "error"; toast("Video couldn't connect. Your lesson audio still works.", 10000); });
   window.addEventListener("pagehide", () => room.disconnect());
+})();
+</script>
+<script>
+// Tooltips (T-099, owner 2026-11-30), the same in every CanDuet page: after a 1 s pause on a button,
+// the app draws the tip on the top layer (over every window and docked tool), right over the button.
+// The text is the control's data-tip, else its title (moved to data-tip, so the browser's own tip
+// doesn't show as well), else its aria-label. In a plain browser (no app) the page is left alone.
+(function () {
+  const host = window.chrome && window.chrome.webview;
+  if (!host) return;
+  document.documentElement.classList.add("app-tips");
+  const SEL = "[data-tip],[title],button,[role=button],[role=tab],select,a[href],input[type=range],input[type=checkbox],summary,label[for]";
+  let timer = 0, current = null, shown = false;
+  const post = (msg) => { try { host.postMessage(JSON.stringify(msg)); } catch (e) { /* the app went away */ } };
+  function adopt(el) {
+    if (!el.hasAttribute("title")) return;
+    const t = (el.getAttribute("title") || "").trim();
+    if (t) el.setAttribute("data-tip", t);   // a title set later (Play -> Stop) is the newest text
+    if (t && !el.hasAttribute("aria-label") && !(el.textContent || "").trim()) el.setAttribute("aria-label", t);
+    el.removeAttribute("title");
+  }
+  // the tip: data-tip, else aria-label, else (a button with nothing else) its own words
+  const textOf = (el) => (el.getAttribute("data-tip") || el.getAttribute("aria-label")
+    || (el.matches("button,[role=button],[role=tab],a[href],summary") ? (el.innerText || "").replace(/\s+/g, " ") : "") || "").trim();
+  function hide() {
+    clearTimeout(timer);
+    timer = 0;
+    if (shown) post({ t: "tip" });
+    shown = false;
+    current = null;
+  }
+  document.addEventListener("mouseover", (e) => {
+    const el = e.target && e.target.closest ? e.target.closest(SEL) : null;
+    if (el === current) return;
+    hide();
+    if (!el) return;
+    adopt(el);
+    current = el;
+    timer = setTimeout(() => {
+      if (current !== el || !el.isConnected) return;
+      const text = textOf(el);
+      if (!text) return;
+      const r = el.getBoundingClientRect();
+      post({ t: "tip", text: text.slice(0, 300), x: r.left, y: r.top, w: r.width, h: r.height });
+      shown = true;
+    }, 1000);
+  }, true);
+  document.addEventListener("mouseout", (e) => {
+    if (current && !(e.relatedTarget && current.contains(e.relatedTarget))) hide();
+  }, true);
+  for (const ev of ["mousedown", "keydown", "wheel", "scroll", "blur"]) window.addEventListener(ev, hide, true);
+  document.addEventListener("visibilitychange", hide);
+  // titles added later (by the page's own code) are moved too, so the browser's tip never shows
+  new MutationObserver((list) => {
+    for (const m of list) {
+      if (m.type === "attributes" && m.target.hasAttribute && m.target.hasAttribute("title")) adopt(m.target);
+      for (const n of m.addedNodes || []) if (n.querySelectorAll) { if (n.hasAttribute("title")) adopt(n); n.querySelectorAll("[title]").forEach(adopt); }
+    }
+  }).observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ["title"] });
+  document.querySelectorAll("[title]").forEach(adopt);
 })();
 </script>
 </body>

@@ -6,6 +6,7 @@
 #pragma once
 
 #include <JuceHeader.h>
+#include "TinCanTips.h"
 
 #include "SonobusPluginProcessor.h"
 #include "SonoLookAndFeel.h"
@@ -776,7 +777,9 @@ private:
     class CustomTooltipWindow : public TooltipWindow
     {
     public:
-        CustomTooltipWindow(SonobusAudioProcessorEditor * parent_, Component * viewparent) : TooltipWindow(viewparent), parent(parent_) {}
+        // T-099: no parent, so it's a window of its own on the top layer (over web pages, docked tools
+        // and the tools' own windows), after 1 s
+        CustomTooltipWindow(SonobusAudioProcessorEditor * parent_, Component *) : TooltipWindow(nullptr, TinCan::tooltipDelayMs), parent(parent_) {}
         virtual ~CustomTooltipWindow() {
             if (parent) {
                 // reset our smart pointer without a delete! someone else is deleting it
@@ -789,7 +792,14 @@ private:
             if (parent->popTip && parent->popTip->isShowing()) {
                 return {};
             }
-            return TooltipWindow::getTipFor(c);
+            auto tip = TooltipWindow::getTipFor(c);
+            // T-099 (owner 2026-11-30: a tip on every button): a button or list without one of its own,
+            // even in JUCE's own dialogs, shows its label
+            if (tip.isEmpty() && !c.isCurrentlyBlockedByAnotherModalComponent()) {
+                if (auto * b = dynamic_cast<Button *>(&c)) tip = b->getButtonText().isNotEmpty() ? b->getButtonText() : b->getTitle();
+                else if (auto * cb = dynamic_cast<ComboBox *>(&c)) tip = cb->getTitle().isNotEmpty() ? cb->getTitle() : cb->getText();
+            }
+            return tip;
         }
                 
         SonobusAudioProcessorEditor * parent;

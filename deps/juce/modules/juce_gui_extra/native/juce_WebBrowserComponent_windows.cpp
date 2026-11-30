@@ -1212,8 +1212,10 @@ void WebBrowserComponent::resized()
 
     // Tin Can patch (T-098): small rooms zoom the page out instead of crowding it
     if (tinCanFitWidth > 0 && tinCanFitHeight > 0 && getWidth() > 0 && getHeight() > 0)
-        browser->getInternalWebView().setZoom (jlimit (tinCanFitMin, 1.0, jmin (getWidth() / (double) tinCanFitWidth,
-                                                                            getHeight() / (double) tinCanFitHeight)));
+    {
+        tinCanZoom = jlimit (tinCanFitMin, 1.0, jmin (getWidth() / (double) tinCanFitWidth, getHeight() / (double) tinCanFitHeight));
+        browser->getInternalWebView().setZoom (tinCanZoom);
+    }
 }
 
 void WebBrowserComponent::setFitSize (int width, int height, double minZoom)  // Tin Can patch (T-098)
@@ -1221,7 +1223,7 @@ void WebBrowserComponent::setFitSize (int width, int height, double minZoom)  //
     tinCanFitWidth = jmax (0, width);
     tinCanFitHeight = jmax (0, height);
     tinCanFitMin = jlimit (0.25, 1.0, minZoom);
-    if (tinCanFitWidth == 0 || tinCanFitHeight == 0) browser->getInternalWebView().setZoom (1.0);
+    if (tinCanFitWidth == 0 || tinCanFitHeight == 0) { tinCanZoom = 1.0; browser->getInternalWebView().setZoom (1.0); }
     resized();
 }
 

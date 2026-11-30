@@ -121,6 +121,7 @@ public:
         selectorViewport.setScrollBarsShown(true, false);
         addChildComponent(selectorViewport);
         allSettingsButton.setButtonText(TRANS("All audio settings..."));
+        allSettingsButton.setTooltip(TRANS("Every audio setting: device, inputs, buffer size, sample rate"));
         allSettingsButton.onClick = [this] { if (openFullSettings) openFullSettings(); };
         addChildComponent(allSettingsButton);
 
@@ -129,13 +130,16 @@ public:
 
         // step 3
         testSoundButton.setButtonText(TRANS("Play test sound"));
+        testSoundButton.setTooltip(TRANS("Play a short sound, to check you hear it in the right place"));
         testSoundButton.onClick = [this] { deviceManager.playTestSound(); };
         addChildComponent(testSoundButton);
         headphonesToggle.setButtonText(TRANS("I'm using headphones or earbuds"));
+        headphonesToggle.setTooltip(TRANS("Headphones stop the other person hearing their own voice back (echo)"));
         headphonesToggle.setColour(ToggleButton::textColourId, TinCanTheme::text);
         addChildComponent(headphonesToggle);
 
         backButton.setButtonText(TRANS("Back"));
+        backButton.setTooltip(TRANS("The step before"));
         backButton.onClick = [this] { showStep(step - 1); };
         nextButton.setButtonText(TRANS("Next"));
         nextButton.onClick = [this] {
@@ -143,6 +147,7 @@ public:
             else if (close) close();
         };
         skipButton.setButtonText(TRANS("Skip setup"));
+        skipButton.setTooltip(TRANS("Skip this for now; Set up your sound brings it back any time"));
         skipButton.onClick = [this] { if (close) close(); };
         for (auto * b : { &backButton, &nextButton, &skipButton }) addAndMakeVisible(b);
 
@@ -258,6 +263,7 @@ private:
         backButton.setVisible(step > 0);
         skipButton.setVisible(step < 3);
         nextButton.setButtonText(step < 3 ? TRANS("Next") : TRANS("Done"));
+        nextButton.setTooltip(step < 3 ? TRANS("The next step") : TRANS("Finish setting up your sound"));
         resized();
     }
 

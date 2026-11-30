@@ -440,6 +440,8 @@ function(sono_add_custom_plugin_target target_name product_name formats is_instr
         Source/TinCanMp3Format.h
         Source/TinCanDelay.h
         Source/TinCanDock.cpp
+        Source/TinCanTips.cpp
+        Source/TinCanTips.h
         Source/TinCanDock.h
         Source/TinCanPlugins.cpp
         Source/TinCanPlugins.h

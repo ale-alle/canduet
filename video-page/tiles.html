@@ -356,5 +356,65 @@
   window.addEventListener("pagehide", () => room.disconnect());
 })();
 </script>
+<script>
+// Tooltips (T-099, owner 2026-11-30), the same in every CanDuet page: after a 1 s pause on a button,
+// the app draws the tip on the top layer (over every window and docked tool), right over the button.
+// The text is the control's data-tip, else its title (moved to data-tip, so the browser's own tip
+// doesn't show as well), else its aria-label. In a plain browser (no app) the page is left alone.
+(function () {
+  const host = window.chrome && window.chrome.webview;
+  if (!host) return;
+  document.documentElement.classList.add("app-tips");
+  const SEL = "[data-tip],[title],button,[role=button],[role=tab],select,a[href],input[type=range],input[type=checkbox],summary,label[for]";
+  let timer = 0, current = null, shown = false;
+  const post = (msg) => { try { host.postMessage(JSON.stringify(msg)); } catch (e) { /* the app went away */ } };
+  function adopt(el) {
+    if (!el.hasAttribute("title")) return;
+    const t = (el.getAttribute("title") || "").trim();
+    if (t) el.setAttribute("data-tip", t);   // a title set later (Play -> Stop) is the newest text
+    if (t && !el.hasAttribute("aria-label") && !(el.textContent || "").trim()) el.setAttribute("aria-label", t);
+    el.removeAttribute("title");
+  }
+  // the tip: data-tip, else aria-label, else (a button with nothing else) its own words
+  const textOf = (el) => (el.getAttribute("data-tip") || el.getAttribute("aria-label")
+    || (el.matches("button,[role=button],[role=tab],a[href],summary") ? (el.innerText || "").replace(/\s+/g, " ") : "") || "").trim();
+  function hide() {
+    clearTimeout(timer);
+    timer = 0;
+    if (shown) post({ t: "tip" });
+    shown = false;
+    current = null;
+  }
+  document.addEventListener("mouseover", (e) => {
+    const el = e.target && e.target.closest ? e.target.closest(SEL) : null;
+    if (el === current) return;
+    hide();
+    if (!el) return;
+    adopt(el);
+    current = el;
+    timer = setTimeout(() => {
+      if (current !== el || !el.isConnected) return;
+      const text = textOf(el);
+      if (!text) return;
+      const r = el.getBoundingClientRect();
+      post({ t: "tip", text: text.slice(0, 300), x: r.left, y: r.top, w: r.width, h: r.height });
+      shown = true;
+    }, 1000);
+  }, true);
+  document.addEventListener("mouseout", (e) => {
+    if (current && !(e.relatedTarget && current.contains(e.relatedTarget))) hide();
+  }, true);
+  for (const ev of ["mousedown", "keydown", "wheel", "scroll", "blur"]) window.addEventListener(ev, hide, true);
+  document.addEventListener("visibilitychange", hide);
+  // titles added later (by the page's own code) are moved too, so the browser's tip never shows
+  new MutationObserver((list) => {
+    for (const m of list) {
+      if (m.type === "attributes" && m.target.hasAttribute && m.target.hasAttribute("title")) adopt(m.target);
+      for (const n of m.addedNodes || []) if (n.querySelectorAll) { if (n.hasAttribute("title")) adopt(n); n.querySelectorAll("[title]").forEach(adopt); }
+    }
+  }).observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ["title"] });
+  document.querySelectorAll("[title]").forEach(adopt);
+})();
+</script>
 </body>
 </html>

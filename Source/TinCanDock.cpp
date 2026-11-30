@@ -14,8 +14,9 @@ DockHolder::DockHolder(const String & t) : title(t)
     closeButton.setTitle(TRANS("Close") + " " + title);
     dockButton.onClick = [this]() { requestToggleDock(); };
     closeButton.onClick = [this]() { requestClose(); };
-    addChildComponent(dockButton);
-    addChildComponent(closeButton);
+    addAndMakeVisible(inner);
+    inner.addChildComponent(dockButton);
+    inner.addChildComponent(closeButton);
     setDocked(false);
 }
 
@@ -23,9 +24,9 @@ DockHolder::~DockHolder() = default;
 
 void DockHolder::setBody(Component * newBody)
 {
-    if (body != nullptr) removeChildComponent(body);
+    if (body != nullptr) inner.removeChildComponent(body);
     body = newBody;
-    if (body != nullptr) addAndMakeVisible(body);
+    if (body != nullptr) inner.addAndMakeVisible(body);
     // the corner icons stay over the tool
     dockButton.toFront(false);
     closeButton.toFront(false);
@@ -75,12 +76,35 @@ void DockHolder::paint(Graphics & g)
     }
 }
 
+void DockHolder::setFitSize(int width, int height, double minScale)
+{
+    fitW = jmax(0, width);
+    fitH = jmax(0, height);
+    fitMin = jlimit(0.25, 1.0, minScale);
+    resized();
+}
+
 void DockHolder::resized()
 {
-    auto r = getLocalBounds();
-    if (body != nullptr) body->setBounds(docked ? r.reduced(1) : r);
+    const auto area = getLocalBounds().reduced(docked ? 1 : 0);
+    // T-099: in less room than the tool is comfortable at, the tool is laid out at that size (or as
+    // close as the 60% floor allows) and drawn smaller, so nothing overlaps
+    scale = 1.0;
+    if (fitW > 0 && fitH > 0 && area.getWidth() > 0 && area.getHeight() > 0)
+        scale = jlimit(fitMin, 1.0, jmin(area.getWidth() / (double) fitW, area.getHeight() / (double) fitH));
+    const int vw = roundToInt(area.getWidth() / scale), vh = roundToInt(area.getHeight() / scale);
+    inner.setTransform({});
+    if (scale < 1.0) {
+        inner.setBounds(0, 0, vw, vh);
+        inner.setTransform(AffineTransform::scale((float) scale).translated((float) area.getX(), (float) area.getY()));
+    }
+    else {
+        inner.setBounds(area);   // full size: no transform (a web page inside keeps its own zoom)
+    }
+    auto r = Rectangle<int>(0, 0, vw, vh);
+    if (body != nullptr) body->setBounds(r);
     // the corner: at the right end of the tool's own bar
-    auto corner = r.reduced(docked ? 1 : 0).removeFromTop(railHeight).reduced(6, (railHeight - cornerIcon) / 2);
+    auto corner = r.removeFromTop(railHeight).reduced(6, (railHeight - cornerIcon) / 2);
     if (closeButton.isVisible()) {
         closeButton.setBounds(corner.removeFromRight(cornerIcon));
         corner.removeFromRight(4);
@@ -111,6 +135,11 @@ DockableWindow::~DockableWindow()
 void DockableWindow::setBody(std::unique_ptr<Component> b)
 {
     holder->setBody(b.get());
+    // a tool made of components that says its comfortable size is scaled to fit (T-099)
+    if (auto * cs = dynamic_cast<ComfortableSize *>(b.get())) {
+        const auto size = cs->getComfortableSize();
+        holder->setFitSize(size.x, size.y, 0.5);   // icon tools stay usable down to half size
+    }
     body = std::move(b);
 }
 

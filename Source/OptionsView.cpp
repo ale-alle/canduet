@@ -536,6 +536,19 @@ OptionsView::OptionsView(SonobusAudioProcessor& proc, std::function<AudioDeviceM
 
     mSettingsTab->addTab(TRANS("Recording"),TinCanTheme::surface, mRecordOptionsViewport.get(), false);
 
+    // T-099: every tab says what's in it
+    {
+        auto & bar = mSettingsTab->getTabbedButtonBar();
+        for (int i = 0; i < bar.getNumTabs(); ++i) {
+            auto * tab = bar.getTabButton(i);
+            const auto name = bar.getTabNames()[i];
+            tab->setTooltip(name == TRANS("Audio") ? TRANS("Audio: your device, inputs and outputs, buffer size")
+                          : name == TRANS("General") ? TRANS("General: lesson sound, language and controls, connection, about CanDuet")
+                          : name == TRANS("Recording") ? TRANS("Recording: file type, quality and where recordings are saved")
+                          : name);
+        }
+    }
+
     setFocusContainerType(FocusContainerType::keyboardFocusContainer);
 
     mSettingsTab->setFocusContainerType(FocusContainerType::none);

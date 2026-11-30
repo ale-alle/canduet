@@ -231,6 +231,9 @@ public:
     */
     void setFitSize (int width, int height, double minZoom = 0.6);
 
+    /** Tin Can patch (T-099): the zoom setFitSize chose (1 = none): CSS pixels x this = component pixels. */
+    double getZoomFactor() const noexcept { return tinCanZoom; }
+
     /** Clear cookies that the OS has stored for the WebComponents of this application */
     static void clearCookies();
 
@@ -294,6 +297,7 @@ public:
 private:
     int tinCanFitWidth = 0, tinCanFitHeight = 0;   // Tin Can patch (T-098)
     double tinCanFitMin = 0.6;
+    double tinCanZoom = 1.0;
 
     std::unique_ptr<AccessibilityHandler> createAccessibilityHandler() override
     {

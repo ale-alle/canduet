@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Tin Can Studios
 
 #include "TinCanHome.h"
+#include "TinCanTips.h"
 #include "TinCanJoin.h"
 #include "TinCanTheme.h"
 #include "TinCanVideo.h"
@@ -93,6 +94,7 @@ public:
         if (!sourceURL.toLowerCase().startsWith(origin) || message.length() > 4096) return;
         var m;
         if (JSON::parse(message, m).failed() || !m.isObject()) return;
+        if (TinCan::handleTipMessage(*this, m)) return;   // T-099: the site's tips in the app
         auto type = m.getProperty("t", var()).toString();
         auto url = m.getProperty("url", var()).toString();
 
@@ -157,6 +159,9 @@ public:
 
         retryButton.onClick = [this]() { if (retry) retry(); };
         setupButton.onClick = std::move(setup);
+        retryButton.setTooltip(TRANS("Try to reach tincanstudios.ca again"));
+        setupButton.setTooltip(TRANS("Check your microphone, headphones and sound, without the internet"));
+        practiceButton.setTooltip(TRANS("Practise on your own: tools, metronome, score and recording work without the internet"));
         practiceButton.onClick = std::move(practice);
         addAndMakeVisible(retryButton);
         addAndMakeVisible(setupButton);

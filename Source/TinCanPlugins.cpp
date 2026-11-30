@@ -53,6 +53,7 @@ public:
         addAndMakeVisible(note);
 
         retry.setButtonText(TRANS("Try failed plugins again"));
+        retry.setTooltip(TRANS("Check the plugins that failed again (after an update, for example)"));
         retry.onClick = [this] { host.retryFailed(); };
         addAndMakeVisible(retry);
 

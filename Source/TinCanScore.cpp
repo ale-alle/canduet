@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Tin Can Studios
 
 #include "TinCanScore.h"
+#include "TinCanTips.h"
 #include "TinCanPaths.h"
 #include "TinCanScoreCore.h"
 #include "TinCanScorePlayer.h"
@@ -64,6 +65,7 @@ public:
         if (message.length() > 1024 * 1024) return;   // a play message with a long score is the biggest
         var m;
         if (JSON::parse(message, m).failed() || !m.isObject()) return;
+        if (TinCan::handleTipMessage(*this, m)) return;   // T-099
         owner.handleMessage(m);
     }
 

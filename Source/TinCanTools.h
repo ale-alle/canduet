@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include "TinCanDock.h"
 #include "JuceHeader.h"
 #include "TinCanIcons.h"
 #include "TinCanInstruments.h"
@@ -177,7 +178,7 @@ private:
 // It lives in its own window (ToolsWindow) outside a lesson, and docks under the people in a lesson
 // (T-070, the lesson page leaves a gap for it). openWorkspace empty: no Workspace tab (the lesson bar
 // has its own Board button).
-class ToolsPanel : public Component
+class ToolsPanel : public Component, public ComfortableSize
 {
 public:
     // which tools it holds: all of them (outside a lesson), or in a lesson (owner 2026-11-25) the
@@ -191,6 +192,9 @@ public:
     void resized() override;
     void paint(Graphics & g) override;
 
+    // T-099: the size its tools fit at without anything overlapping; less room scales it down
+    juce::Point<int> getComfortableSize() const override;
+
     void showSummary(const File & summaryFile);
     void refreshSummaries();
 
@@ -203,6 +207,7 @@ private:
     SummariesPanel * summaries = nullptr;
     int summariesIndex = 0;
     bool single = false;   // one tool: no picker
+    Set which = Set::all;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ToolsPanel)
 };

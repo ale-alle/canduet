@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Tin Can Studios
 
 #include "TinCanWorkspace.h"
+#include "TinCanTips.h"
 #include "TinCanPaths.h"
 #include "TinCanTheme.h"
 #include "TinCanVideo.h"
@@ -56,6 +57,7 @@ public:
         if (sourceURL.upToFirstOccurrenceOf("#", false, false) != page || message.length() > 4096) return;
         var m;
         if (JSON::parse(message, m).failed() || !m.isObject()) return;
+        if (TinCan::handleTipMessage(*this, m)) return;   // T-099
         if (onMessage) onMessage(m);
     }
 

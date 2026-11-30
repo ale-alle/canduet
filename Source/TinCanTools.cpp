@@ -902,6 +902,7 @@ public:
         info.setJustificationType(Justification::topLeft);
         addAndMakeVisible(info);
         openButton.onClick = open;
+        openButton.setTooltip(TRANS("Open the Board: pictures and notes to share in the lesson"));
         addAndMakeVisible(openButton);
     }
 
@@ -923,6 +924,7 @@ private:
 ToolsPanel::ToolsPanel(SonobusAudioProcessor & processor, std::function<AudioDeviceManager*()> getDeviceManager,
                        NoteShare & noteShare, std::function<void()> openWorkspace, SummaryHooks summaryHooks, Set set)
 {
+    which = set;
     static_assert(ToolRail::height == DockHolder::railHeight, "the Tools bar and the dock icons line up");
     std::vector<IconPicker::Option> options;
     auto add = [&](Component * panel, Icons::Icon icon, const String & tip) {
@@ -974,6 +976,17 @@ void ToolsPanel::paint(Graphics & g)
     // the bar's lower edge
     g.setColour(TinCanTheme::line);
     g.fillRect(0, ToolRail::height - 1, getWidth(), 1);
+}
+
+juce::Point<int> ToolsPanel::getComfortableSize() const
+{
+    // measured on the panels (T-099): below these, labels and buttons start to crowd
+    switch (which) {
+        case Set::metronome:   return { 1080, 190 };   // every choice shown (owner 2026-11-26): its bar is ~1075 wide
+        case Set::tuner:       return { 560, 210 };
+        case Set::instruments: return { 900, 300 };
+        default:               return { 900, 320 };
+    }
 }
 
 void ToolsPanel::resized()

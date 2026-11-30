@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Tin Can Studios
 
 #include "TinCanVideoTiles.h"
+#include "TinCanTips.h"
 
 namespace TinCan {
 
@@ -104,6 +105,7 @@ void VideoTilesView::webMessageReceived(const String & sourceURL, const String &
 
     var parsed;
     if (JSON::parse(message, parsed).failed() || !parsed.isObject()) return;
+    if (TinCan::handleTipMessage(*this, parsed)) return;   // T-099
     if (onMessage) onMessage(parsed);
 }
 

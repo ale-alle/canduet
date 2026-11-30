@@ -118,9 +118,9 @@
        (T-098): the three sections (Writing, Playback & recording, Saving & exporting) are tabs; the
        current tool and note length are bright red. Keys work whichever tab is open. -->
   <div id="tabs" role="tablist" aria-label="Score tools">
-    <button type="button" role="tab" class="tab" id="tabW" aria-controls="secWrite" aria-selected="true">Writing</button>
-    <button type="button" role="tab" class="tab" id="tabP" aria-controls="secPlay" aria-selected="false" tabindex="-1">Playback &amp; recording</button>
-    <button type="button" role="tab" class="tab" id="tabS" aria-controls="secSave" aria-selected="false" tabindex="-1">Saving &amp; exporting</button>
+    <button type="button" role="tab" class="tab" id="tabW" aria-controls="secWrite" aria-selected="true" data-tip="Writing: note lengths, tools, accidentals, clef, time, key and bars">Writing</button>
+    <button type="button" role="tab" class="tab" id="tabP" aria-controls="secPlay" aria-selected="false" tabindex="-1" data-tip="Playback &amp; recording: play, choose bars, loop, what it plays with, tempo, click, record">Playback &amp; recording</button>
+    <button type="button" role="tab" class="tab" id="tabS" aria-controls="secSave" aria-selected="false" tabindex="-1" data-tip="Saving &amp; exporting: new, open, save, MusicXML, keys and tips">Saving &amp; exporting</button>
   </div>
   <div class="sec" id="secWrite" role="tabpanel" aria-labelledby="tabW"><div class="secb">
     <button class="ic " type="button" title="Select: click notes or slurs, drag a box, Shift adds (V or Esc)" aria-label="Select" data-mode="select" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 3.5l13 8-6 1.5-3 6z" fill="currentColor" stroke="none"/></svg></button>
@@ -151,6 +151,7 @@
   </div></div>
   <div class="sec" id="secPlay" role="tabpanel" aria-labelledby="tabP" hidden><div class="secb">
     <button class="ic " type="button" title="Play the chosen bars, or from the selected bar to the end (Space)" aria-label="Play the chosen bars, or from the selected bar to the end" id="play" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5 19.5 12 7 19.5z" fill="currentColor" stroke="none"/></svg></button>
+    <button class="ic " type="button" title="Select (also on Writing): click notes or slurs, drag a box, Shift adds (V or Esc)" aria-label="Select" data-mode="select" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 3.5l13 8-6 1.5-3 6z" fill="currentColor" stroke="none"/></svg></button>
     <button class="ic " type="button" title="Choose bars to play: click a bar; drag or Shift+click to choose the bars between (M)" aria-label="Choose bars to play" data-mode="bars" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h18M3 12h18M3 15h18M8 6v12M16 6v12"/><path d="M8 4h8" stroke-width="2.6"/></svg></button>
     <span id="barsInfo" aria-live="polite">All bars</span>
     <button class="ic " type="button" title="Forget the chosen bars: play from the selected bar to the end" aria-label="Forget the chosen bars" id="clearBars" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
@@ -182,12 +183,12 @@
   <h2 id="importTitle">Opened</h2>
   <div id="importPartRow" hidden>
     <label for="importPart">Part</label>
-    <select id="importPart"></select>
-    <button type="button" class="tb" id="importPartOpen">Open this part</button>
+    <select id="importPart" data-tip="Which part of the file to show"></select>
+    <button type="button" class="tb" id="importPartOpen" data-tip="Open the chosen part instead (for everyone; Undo brings this one back)">Open this part</button>
   </div>
   <p id="importLead">Some things in this file can't be shown in the Score yet:</p>
   <ul id="importNotes"></ul>
-  <div class="importEnd"><button type="button" class="tb" id="importClose">OK</button></div>
+  <div class="importEnd"><button type="button" class="tb" id="importClose" data-tip="Close this box (Esc)">OK</button></div>
 </div>
 <div id="help" hidden>
   <h2>Writing music</h2>
@@ -229,7 +230,7 @@
       <svg id="slurs" aria-hidden="true"></svg>
       <div id="overlay"></div>
     </div>
-    <div id="empty" hidden>No bars yet. <button id="emptyAdd" class="small">+ Bar</button></div>
+    <div id="empty" hidden>No bars yet. <button id="emptyAdd" class="small" data-tip="Add a bar to start writing">+ Bar</button></div>
   </div>
 </div>
 <input id="file" type="file" accept=".json,.musicxml,.xml,.mxl,application/json,application/vnd.recordare.musicxml+xml,application/vnd.recordare.musicxml" hidden>
@@ -237,5 +238,65 @@
 <script src="score-model.js"></script>
 <script src="score-import.js"></script>
 <script src="score-ui.js"></script>
+<script>
+// Tooltips (T-099, owner 2026-11-30), the same in every CanDuet page: after a 1 s pause on a button,
+// the app draws the tip on the top layer (over every window and docked tool), right over the button.
+// The text is the control's data-tip, else its title (moved to data-tip, so the browser's own tip
+// doesn't show as well), else its aria-label. In a plain browser (no app) the page is left alone.
+(function () {
+  const host = window.chrome && window.chrome.webview;
+  if (!host) return;
+  document.documentElement.classList.add("app-tips");
+  const SEL = "[data-tip],[title],button,[role=button],[role=tab],select,a[href],input[type=range],input[type=checkbox],summary,label[for]";
+  let timer = 0, current = null, shown = false;
+  const post = (msg) => { try { host.postMessage(JSON.stringify(msg)); } catch (e) { /* the app went away */ } };
+  function adopt(el) {
+    if (!el.hasAttribute("title")) return;
+    const t = (el.getAttribute("title") || "").trim();
+    if (t) el.setAttribute("data-tip", t);   // a title set later (Play -> Stop) is the newest text
+    if (t && !el.hasAttribute("aria-label") && !(el.textContent || "").trim()) el.setAttribute("aria-label", t);
+    el.removeAttribute("title");
+  }
+  // the tip: data-tip, else aria-label, else (a button with nothing else) its own words
+  const textOf = (el) => (el.getAttribute("data-tip") || el.getAttribute("aria-label")
+    || (el.matches("button,[role=button],[role=tab],a[href],summary") ? (el.innerText || "").replace(/\s+/g, " ") : "") || "").trim();
+  function hide() {
+    clearTimeout(timer);
+    timer = 0;
+    if (shown) post({ t: "tip" });
+    shown = false;
+    current = null;
+  }
+  document.addEventListener("mouseover", (e) => {
+    const el = e.target && e.target.closest ? e.target.closest(SEL) : null;
+    if (el === current) return;
+    hide();
+    if (!el) return;
+    adopt(el);
+    current = el;
+    timer = setTimeout(() => {
+      if (current !== el || !el.isConnected) return;
+      const text = textOf(el);
+      if (!text) return;
+      const r = el.getBoundingClientRect();
+      post({ t: "tip", text: text.slice(0, 300), x: r.left, y: r.top, w: r.width, h: r.height });
+      shown = true;
+    }, 1000);
+  }, true);
+  document.addEventListener("mouseout", (e) => {
+    if (current && !(e.relatedTarget && current.contains(e.relatedTarget))) hide();
+  }, true);
+  for (const ev of ["mousedown", "keydown", "wheel", "scroll", "blur"]) window.addEventListener(ev, hide, true);
+  document.addEventListener("visibilitychange", hide);
+  // titles added later (by the page's own code) are moved too, so the browser's tip never shows
+  new MutationObserver((list) => {
+    for (const m of list) {
+      if (m.type === "attributes" && m.target.hasAttribute && m.target.hasAttribute("title")) adopt(m.target);
+      for (const n of m.addedNodes || []) if (n.querySelectorAll) { if (n.hasAttribute("title")) adopt(n); n.querySelectorAll("[title]").forEach(adopt); }
+    }
+  }).observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ["title"] });
+  document.querySelectorAll("[title]").forEach(adopt);
+})();
+</script>
 </body>
 </html>

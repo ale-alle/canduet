@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Tin Can Studios
 
 #include "TinCanHomework.h"
+#include "TinCanTips.h"
 #include "TinCanDock.h"
 #include "TinCanJoin.h"
 #include "TinCanTheme.h"
@@ -24,6 +25,15 @@ public:
     void newWindowAttemptingToLoad(const String & newURL) override
     {
         if (newURL.startsWithIgnoreCase("https://")) URL(newURL).launchInDefaultBrowser();
+    }
+
+    // the site's tips (T-099): only from the site's own pages, small messages
+    void webMessageReceived(const String & sourceURL, const String & message) override
+    {
+        if (!(sourceURL.startsWith(origin + "/") || sourceURL == origin) || message.length() > 4096) return;
+        var m;
+        if (JSON::parse(message, m).failed() || !m.isObject()) return;
+        TinCan::handleTipMessage(*this, m);
     }
 
 private:

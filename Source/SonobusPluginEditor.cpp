@@ -2023,6 +2023,8 @@ void SonobusAudioProcessorEditor::timerCallback(int timerid)
             mConnectionTimeLabel->setEnabled(true);
         }
 
+        TinCan::auditTooltipsIfAsked(TinCan::getDataFolder());   // T-099 development aid
+
         if (!tooltipWindow && getParentComponent()) {
             Component* dw = this; //this->findParentComponentOfClass<DocumentWindow>();
             if (!dw)

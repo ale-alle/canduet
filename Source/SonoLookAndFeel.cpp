@@ -259,6 +259,15 @@ Typeface::Ptr SonoLookAndFeel::getTypefaceForFont (const Font& font)
 
 
 //==============================================================================
+juce::Rectangle<int> SonoLookAndFeel::getTooltipBounds (const String& tipText, juce::Point<int> screenPos, juce::Rectangle<int> parentArea)
+{
+    const auto tl = sonoLayoutTooltipText (tipText, Colours::black);
+    const auto w = (int) (tl.getWidth() + 14.0f), h = (int) (tl.getHeight() + 8.0f);
+    int y = screenPos.y - h - 8;                       // just above the pointer (or the button's top)
+    if (y < parentArea.getY()) y = screenPos.y + 22;   // no room above: just below it
+    return juce::Rectangle<int> (screenPos.x - w / 2, y, w, h).constrainedWithin (parentArea);
+}
+
 void SonoLookAndFeel::drawTooltip (Graphics& g, const String& text, int width, int height)
 {
     Rectangle<int> bounds (width, height);

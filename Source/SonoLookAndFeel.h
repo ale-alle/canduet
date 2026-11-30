@@ -107,6 +107,8 @@ public:
     void drawPopupMenuBackground (Graphics& g, [[maybe_unused]] int width, [[maybe_unused]] int height) override;
   
     void drawTooltip (Graphics& g, const String& text, int width, int height) override;
+    // T-099 (owner 2026-11-30): centred just above the point, over the button (below if no room)
+    juce::Rectangle<int> getTooltipBounds (const String& tipText, juce::Point<int> screenPos, juce::Rectangle<int> parentArea) override;
 
 
     Justification sliderTextJustification = Justification::centred;
