@@ -58,7 +58,7 @@ private:
     void post(const var & message);
     void play(const var & message);
     void record(const var & message);
-    void stopPlaying();
+    void stopPlaying(bool byClick);   // byClick: the Click option was on (the metronome stops too)
     void setIntParam(const String & id, int value);
     void setMetronomeOn(bool on);
     bool isMetronomeOn() const;
@@ -70,6 +70,10 @@ private:
     Browser * browser = nullptr;   // owned by the window
     bool ready = false;
     bool turnedMetronomeOn = false;   // switch it off again when playback stops
+    // Owner 2026-11-30: the metronome works on its own (the lesson bar's button), and the Score's Click
+    // option ties it to playback: Play starts it, Stop and the end stop it. With Click off the Score
+    // leaves it alone. This is the Click setting of what's playing now.
+    bool clickMode = false;
     int savedCountIn = -1;            // the metronome's count-in before recording changed it
     bool wasPlaying = false;
     double lastTempo = -1.0;

@@ -179,7 +179,7 @@ ScoreWindow::~ScoreWindow()
 {
     noteShare.removeListener(this);
     stopTimer();
-    if (processor.getScorePlayer().isPlaying()) stopPlaying();
+    if (processor.getScorePlayer().isPlaying()) stopPlaying(clickMode);
 }
 
 void ScoreWindow::post(const var & message)
@@ -250,7 +250,7 @@ void ScoreWindow::handleMessage(const var & m)
         record(m);
     }
     else if (type == "stop") {
-        stopPlaying();
+        stopPlaying((bool) m.getProperty("click", var(clickMode)));
     }
     else if (type == "tempo") {
         double bpm = m.getProperty("bpm", var(0.0));
@@ -301,6 +301,9 @@ void ScoreWindow::play(const var & m)
     double end = m.getProperty("end", var(0.0));
     int program = jlimit(0, 127, (int) m.getProperty("program", var(0)));
     bool click = m.getProperty("click", var(true));
+    // following someone else's Play with Click on: the metronome comes in on the next bar (no count-in)
+    const bool metWanted = join && (bool) m.getProperty("metronome", var(false));
+    clickMode = click || metWanted;
     int bpb = (int) m.getProperty("bpb", var(0));
     // T-093: the chosen bars on repeat, this many beats of break between passes: one bar, from 1/16
     // (0.25 beats) to 16/1 (64 beats), the score's own limits (score-model.js validTime)
@@ -320,7 +323,14 @@ void ScoreWindow::play(const var & m)
             turnedMetronomeOn = true;
         }
     }
-    player.play(std::move(notes), end, program, click, loopGap);
+    if (metWanted && !isMetronomeOn()) {
+        setMetronomeOn(true);   // quiet until the play is going, then in on the next bar line (processor)
+        turnedMetronomeOn = true;
+    }
+    // the music keeps in step with a metronome that's running: with Click, after its count-in; with a
+    // metronome you started yourself, from its next bar (owner 2026-11-30). A follower starts at once.
+    const bool followMet = !join && (click || isMetronomeOn());
+    player.play(std::move(notes), end, program, followMet, loopGap);
     // T-098: started by someone else's Play: a running metronome lines up with it (after the play is
     // handed over, so the processor never lines it up with the old one, QA L1)
     if (join) processor.requestMetronomeResync();
@@ -363,13 +373,14 @@ void ScoreWindow::setIntParam(const String & id, int value)
         p->setValueNotifyingHost(p->convertTo0to1((float) value));
 }
 
-void ScoreWindow::stopPlaying()
+void ScoreWindow::stopPlaying(bool byClick)
 {
     processor.getScorePlayer().stop();
-    // Stop stops the click too, whoever started it (owner 2026-11-29, T-098). When playback ends by
-    // itself, only a metronome that Play switched on goes off (timerCallback).
-    setMetronomeOn(false);
+    // With the Click option on, Stop stops the metronome too, whoever started it (owner 2026-11-29/30,
+    // T-098); with it off, a metronome you started yourself keeps going. A count-in Record started goes off.
+    if (byClick || turnedMetronomeOn) setMetronomeOn(false);
     turnedMetronomeOn = false;
+    clickMode = false;
     if (savedCountIn >= 0) setIntParam(SonobusAudioProcessor::paramMetCountIn, savedCountIn);
     savedCountIn = -1;
 }
@@ -407,9 +418,10 @@ void ScoreWindow::timerCallback()
         pos->setProperty("countIn", playingNow ? processor.getMetronomeCountInRemaining() : 0.0);
         post(var(pos.get()));
         if (!playingNow) {
-            // finished by itself
-            if (turnedMetronomeOn) setMetronomeOn(false);
+            // finished by itself: with Click on, the metronome stops with it (owner 2026-11-30)
+            if (clickMode || turnedMetronomeOn) setMetronomeOn(false);
             turnedMetronomeOn = false;
+            clickMode = false;
             if (savedCountIn >= 0) setIntParam(SonobusAudioProcessor::paramMetCountIn, savedCountIn);
             savedCountIn = -1;
             wasPlaying = false;
@@ -480,7 +492,7 @@ void ScoreWindow::post(const var &) {}
 void ScoreWindow::play(const var &) {}
 void ScoreWindow::record(const var &) {}
 void ScoreWindow::setIntParam(const String &, int) {}
-void ScoreWindow::stopPlaying() {}
+void ScoreWindow::stopPlaying(bool) {}
 void ScoreWindow::setMetronomeOn(bool) {}
 bool ScoreWindow::isMetronomeOn() const { return false; }
 double ScoreWindow::getTempo() const { return 100.0; }

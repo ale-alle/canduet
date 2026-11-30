@@ -8452,6 +8452,7 @@ void SonobusAudioProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer
     if (mMetResyncToScore.load(std::memory_order_relaxed)) {
         if (!metenabled || syncmet) mMetResyncToScore = false;
         else if (scoreSteady) { mMetResyncToScore = false; mMetWaitForBar = true; }
+        else if (!mLastMetEnabled) metenabled = false;   // just switched on for this play: quiet until it's going
     }
     bool metJoinsScore = false;
     double scoreBeatNow = 0.0;

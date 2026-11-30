@@ -1290,6 +1290,8 @@
       program: 0,   // piano (the sound picker is gone for now, owner 2026-11-17)
       loop: gap,
       join: following,   // T-098: a running metronome lines up with what the other person started
+      // following with Click on: the metronome comes in on the next bar (owner 2026-11-30)
+      metronome: following && $("#click").getAttribute("aria-pressed") === "true",
     });
     playTo = to - from.beat;
     playFrom = from.beat;
@@ -1356,7 +1358,8 @@
   }
   // fromPeer (T-098): the other person pressed Stop; ours isn't sent back
   function stopPlay(fromPeer) {
-    send({ t: "stop" });
+    // the Click option decides whether the metronome stops with the music (owner 2026-11-30)
+    send({ t: "stop", click: $("#click").getAttribute("aria-pressed") === "true" });
     if (fromPeer !== true && !rec && (playing || announce)) sendPeer({ k: "stop" });
     announce = null;
     playingWith = "";
