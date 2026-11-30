@@ -37,7 +37,7 @@ One staff of music that everyone in the lesson writes in together, played on eac
   - Timing: the app stamps each key with its beat on the audio thread, on the same clock as the metronome. So the notes don't depend on how fast the window updates.- **Tempo:**
   - The box shows the metronome's tempo, and changing it changes the metronome.
   - **Anyone in the lesson can change the tempo, and everyone's metronome follows.** This works from the Metronome tab too.
-- **Tabs** (T-098, owner 2026-11-29): **Writing**, **Playback & recording** and **Saving & exporting** are tabs; the last one used is remembered. Keys work whichever tab is open.
+- **Tabs** (T-098, owner 2026-11-29): **Writing**, **Playback & recording** and **Saving & exporting** are tabs; the last one used is remembered. Keys work whichever tab is open. The Select tool is on the Playback tab too (owner 2026-11-30), next to the Bars tool.
 - **Play** (**Space**):
   - Plays from the selected bar. With **Click** on, the metronome starts with its count-in and the music starts after it. If the metronome is already going, the music starts at the next bar.
   - Playback follows the metronome's tempo as it changes. It stops at the end, and switches the metronome off again if Play switched it on.
