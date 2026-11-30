@@ -983,7 +983,7 @@ juce::Point<int> ToolsPanel::getComfortableSize() const
     // measured on the panels (T-099): below these, labels and buttons start to crowd
     switch (which) {
         case Set::metronome:   return { 1080, 190 };   // every choice shown (owner 2026-11-26): its bar is ~1075 wide
-        case Set::tuner:       return { 560, 210 };
+        case Set::tuner:       return { 560, 196 };   // fits the 200 px dock (QA T-099 M2)
         case Set::instruments: return { 900, 300 };
         default:               return { 900, 320 };
     }

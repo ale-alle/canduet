@@ -356,7 +356,7 @@ DockableWindow * LessonView::windowFor(const String & id, bool create)
             if (auto panel = hooks.makeTools(set)) {
                 const bool small = id != "tools";
                 auto made = std::make_unique<DockableWindow>(id == "metro" ? TRANS("Metronome") : id == "tuner" ? TRANS("Tuner") : TRANS("Tools"),
-                                                             small ? 1000 : 1100, small ? 260 : 400);
+                                                             small ? 1100 : 1100, small ? 260 : 400);   // T-099: the Metronome's full bar
                 made->setBody(std::move(panel));
                 w = made.get();
                 ownWindows[id] = std::move(made);

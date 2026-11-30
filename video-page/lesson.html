@@ -229,8 +229,8 @@ body.tools-on #dockHole { height: var(--dockh, 260px); margin-top: 12px; border-
 body.tools-on { --dockb: calc(var(--dockh, 260px) + 12px); }
 /* Metronome or Tuner docked (owner 2026-11-25): a smaller panel in the bottom-left corner, where the
    mixer opens; with the mixer open it moves right of it, as Tools does */
-body.mini-on #dockHole { height: 200px; width: min(1000px, calc(100vw - 48px)); }
-body.mini-on.mix-on #dockHole { width: min(1000px, calc(100vw - 48px - var(--mixw, 0px))); }
+body.mini-on #dockHole { height: 200px; width: min(1100px, calc(100vw - 48px)); }   /* T-099: the Metronome's full bar */
+body.mini-on.mix-on #dockHole { width: min(1100px, calc(100vw - 48px - var(--mixw, 0px))); }
 body.mini-on { --dockb: 212px; }
 /* With Tools open the people get less room: each video shrinks to its camera's own shape and fits
    above, the whole picture, never cropped (--ar is the camera's width/height, set when it starts) */
@@ -497,7 +497,7 @@ body.side-on #endNote, body.side-on #toast { left: 12px; transform: none; max-wi
 #ask { position: fixed; inset: 0; z-index: 45; background: transparent; }
 #ask[hidden] { display: none; }
 #ask .pop { position: fixed; display: flex; left: auto; top: auto; right: 12px; bottom: var(--askb, 80px); width: min(380px, calc(100vw - 32px)); max-height: none; }
-html.app-tips [data-tip]:hover::before, html.app-tips [data-tip]:focus-visible::before { display: none !important; }   /* T-099: the app draws tips */
+html.app-tips .ib[data-tip]:hover::before, html.app-tips .sarrow[data-tip]:hover::before { display: none !important; }   /* T-099: the app draws mouse tips; keyboard focus keeps the page's own */
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 </style>
 </head>
@@ -1575,8 +1575,8 @@ html.app-tips [data-tip]:hover::before, html.app-tips [data-tip]:focus-visible::
         const name = sl && typeof sl.name === "string" ? sl.name : "";
         if (name) b.textContent = name; else if (!b.querySelector("svg")) b.innerHTML = svgIcon("plug");
         b.classList.toggle("on", !!name); b.classList.toggle("byp", !!(sl && sl.bypass));
-        b.title = name ? name + (sl.bypass ? " (bypassed)" : "") + ": its window, bypass or another effect" : "Add a VST3 effect to " + (r.label || "this input");
-        b.setAttribute("aria-label", b.title);
+        const slTip = name ? name + (sl.bypass ? " (bypassed)" : "") + ": its window, bypass or another effect" : "Add a VST3 effect to " + (r.label || "this input");
+        if (b.dataset.tip !== slTip) { b.dataset.tip = slTip; b.setAttribute("aria-label", slTip); }
       });
     }
     if (fxOpen) fillFxWin(false);
@@ -1591,12 +1591,13 @@ html.app-tips [data-tip]:hover::before, html.app-tips [data-tip]:focus-visible::
         const ib = el.querySelector(".instb");
         if (it.name) ib.textContent = it.name; else if (!ib.querySelector("svg")) ib.innerHTML = svgIcon("plus") + svgIcon("music");
         ib.classList.toggle("on", !!it.name);
-        ib.title = it.name ? it.name + ": its window, another instrument" + (insts.length > 1 ? " or remove the strip" : "") + ". Everyone hears it" : "Choose a VST3 instrument to play with your MIDI keyboard. Everyone hears it";
-        ib.setAttribute("aria-label", ib.title);
+        const ibTip = it.name ? it.name + ": its window, another instrument" + (insts.length > 1 ? " or remove the strip" : "") + ". Everyone hears it" : "Choose a VST3 instrument to play with your MIDI keyboard. Everyone hears it";
+        if (ib.dataset.tip !== ibTip) { ib.dataset.tip = ibTip; ib.setAttribute("aria-label", ibTip); }
         const db = el.querySelector(".devb");
         const devName = it.device ? it.device + (it.connected ? "" : " (not connected)") : "All keyboards";
         db.textContent = devName; db.classList.toggle("miss", !!it.device && !it.connected);
-        db.title = "Played by: " + devName + ". Click to choose the MIDI keyboard.";
+        const dbTip = "Played by: " + devName + ". Click to choose the MIDI keyboard.";
+        if (db.dataset.tip !== dbTip) db.dataset.tip = dbTip;
         el.querySelector(".nm small").textContent = it.name || (it.device || "MIDI keyboard");
       }
       if (now > meBusyUntil) { el.querySelector(".g").value = b.toPos(b.get()); el.querySelector(".gO").textContent = dbShort(b.get()); }
@@ -2205,11 +2206,13 @@ html.app-tips [data-tip]:hover::before, html.app-tips [data-tip]:focus-visible::
     const t = (el.getAttribute("title") || "").trim();
     if (t) el.setAttribute("data-tip", t);   // a title set later (Play -> Stop) is the newest text
     if (t && !el.hasAttribute("aria-label") && !(el.textContent || "").trim()) el.setAttribute("aria-label", t);
+    // what the title added to the name stays for screen readers (QA T-099 M4)
+    else if (t && t !== (el.getAttribute("aria-label") || (el.textContent || "").trim()) && !el.hasAttribute("aria-description")) el.setAttribute("aria-description", t);
     el.removeAttribute("title");
   }
   // the tip: data-tip, else aria-label, else (a button with nothing else) its own words
   const textOf = (el) => (el.getAttribute("data-tip") || el.getAttribute("aria-label")
-    || (el.matches("button,[role=button],[role=tab],a[href],summary") ? (el.innerText || "").replace(/\s+/g, " ") : "") || "").trim();
+    || (el.matches("button,[role=button],[role=tab],summary") ? (el.innerText || "").replace(/\s+/g, " ") : "") || "").trim();
   function hide() {
     clearTimeout(timer);
     timer = 0;

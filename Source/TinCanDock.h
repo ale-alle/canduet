@@ -20,8 +20,11 @@
 namespace TinCan {
 
 // T-099 (owner 2026-11-30): a tool made of components says the size it's comfortable at; in less
-// room the dock shows it scaled down as a whole (down to 60%), like the web pages' zoom (T-098), so
-// nothing overlaps. Every tool a DockableWindow holds that implements this gets it automatically.
+// room the dock shows it scaled down as a whole (down to half size), like the web pages' zoom
+// (T-098), so nothing overlaps. Every tool a DockableWindow holds that implements this gets it
+// automatically. Limits (QA T-099): only tools inside a DockableWindow (the old "Teaching tools"
+// ToolsWindow isn't scaled); and a scaled tool must not contain a native window (a web view, a plugin
+// editor, video): those can't follow the scaling. Web tools zoom themselves (setFitSize, T-098).
 struct ComfortableSize
 {
     virtual ~ComfortableSize() = default;
@@ -37,8 +40,8 @@ public:
     void setBody(Component * body);   // not owned
     Component * getBody() const { return body; }
 
-    // T-099: the tool (and the corner icons) is scaled to fit when the holder is smaller than this;
-    // 0 x 0: never scaled (web pages zoom themselves instead)
+    // T-099: the tool (and the corner icons) is scaled to fit when the holder is smaller than this,
+    // down to minScale (DockableWindow uses 0.5); 0 x 0: never scaled (web pages zoom themselves)
     void setFitSize(int width, int height, double minScale = 0.6);
     double getScale() const { return scale; }
 

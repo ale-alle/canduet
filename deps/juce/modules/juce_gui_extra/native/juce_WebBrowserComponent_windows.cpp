@@ -859,6 +859,7 @@ private:
         if (settings != nullptr)
         {
             settings->put_IsStatusBarEnabled (! preferences.getIsStatusBarDisabled());
+            settings->put_IsZoomControlEnabled (FALSE);   // Tin Can patch (T-099): the app sets the zoom (setFitSize)
             settings->put_IsBuiltInErrorPageEnabled (! preferences.getIsBuiltInErrorPageDisabled());
 
             if (userAgent.isNotEmpty())

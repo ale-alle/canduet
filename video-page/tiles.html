@@ -373,11 +373,13 @@
     const t = (el.getAttribute("title") || "").trim();
     if (t) el.setAttribute("data-tip", t);   // a title set later (Play -> Stop) is the newest text
     if (t && !el.hasAttribute("aria-label") && !(el.textContent || "").trim()) el.setAttribute("aria-label", t);
+    // what the title added to the name stays for screen readers (QA T-099 M4)
+    else if (t && t !== (el.getAttribute("aria-label") || (el.textContent || "").trim()) && !el.hasAttribute("aria-description")) el.setAttribute("aria-description", t);
     el.removeAttribute("title");
   }
   // the tip: data-tip, else aria-label, else (a button with nothing else) its own words
   const textOf = (el) => (el.getAttribute("data-tip") || el.getAttribute("aria-label")
-    || (el.matches("button,[role=button],[role=tab],a[href],summary") ? (el.innerText || "").replace(/\s+/g, " ") : "") || "").trim();
+    || (el.matches("button,[role=button],[role=tab],summary") ? (el.innerText || "").replace(/\s+/g, " ") : "") || "").trim();
   function hide() {
     clearTimeout(timer);
     timer = 0;
