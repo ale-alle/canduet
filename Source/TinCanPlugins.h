@@ -40,6 +40,7 @@ public:
     // the plugin's own window (its knobs and sounds); one per instance, closed before it is deleted
     void showEditor(AudioPluginInstance & instance, const String & title);
     void closeEditor(AudioPluginInstance * instance);
+    bool isEditorOpen(AudioPluginInstance * instance) const { return editors.find(instance) != editors.end(); }
     void closeAllEditors();
 
     // plugin state as text for the settings, and back

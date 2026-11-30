@@ -274,7 +274,16 @@ void ScoreWindow::play(const var & m)
         return;
     }
 
-    processor.refreshScoreSound();   // the strip's VST may have changed since (T-098)
+    // the strip's VST may have changed since (T-098); not when following someone else's Play, which
+    // must start at once (QA M1)
+    const bool join = (bool) m.getProperty("join", var(false));
+    if (!join && !processor.refreshScoreSound()) {
+        DynamicObject::Ptr n = new DynamicObject();
+        n->setProperty("t", "notice");
+        n->setProperty("text", TRANS("That Instrument strip is empty now, so the built-in piano plays."));
+        post(var(n.get()));
+        postSound();
+    }
 
     std::vector<ScoreNote> notes;
     if (auto * list = m.getProperty("events", var()).getArray()) {
@@ -296,23 +305,25 @@ void ScoreWindow::play(const var & m)
     // T-093: the chosen bars on repeat, this many beats of break between passes: one bar, from 1/16
     // (0.25 beats) to 16/1 (64 beats), the score's own limits (score-model.js validTime)
     double loopGap = m.getProperty("loop", var(0.0));
-    // T-098: started by someone else's Play: a running metronome lines up with it
-    if ((bool) m.getProperty("join", var(false))) processor.requestMetronomeResync();
     if (!std::isfinite(loopGap) || loopGap < 0.25 || loopGap > 64.0) loopGap = 0.0;
 
-    // the bar length the score starts in (whole quarter notes only), for the metronome now or when it
-    // joins later (T-098)
-    if (bpb >= 1 && bpb <= 12) {
-        if (auto * p = processor.getValueTreeState().getParameter(SonobusAudioProcessor::paramMetBeatsPerBar))
-            p->setValueNotifyingHost(p->convertTo0to1((float) bpb));
-    }
+    // the score's bar length (whole quarter notes only, else 0) for a metronome that joins later (T-098);
+    // the metronome's own setting changes only when Play starts it (QA L3)
+    processor.setScoreBeatsPerBar(bpb >= 1 && bpb <= 16 ? bpb : 0);
     if (click) {
+        if (bpb >= 1 && bpb <= 12) {
+            if (auto * p = processor.getValueTreeState().getParameter(SonobusAudioProcessor::paramMetBeatsPerBar))
+                p->setValueNotifyingHost(p->convertTo0to1((float) bpb));
+        }
         if (!isMetronomeOn()) {
             setMetronomeOn(true);
             turnedMetronomeOn = true;
         }
     }
     player.play(std::move(notes), end, program, click, loopGap);
+    // T-098: started by someone else's Play: a running metronome lines up with it (after the play is
+    // handed over, so the processor never lines it up with the old one, QA L1)
+    if (join) processor.requestMetronomeResync();
     wasPlaying = true;
 }
 

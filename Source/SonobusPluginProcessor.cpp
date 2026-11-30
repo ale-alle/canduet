@@ -2258,23 +2258,31 @@ bool SonobusAudioProcessor::setScoreSound(int strip, String & error)
         inst = getPluginHost().create(desc, getSampleRate(), getBlockSize(), error);
         if (!inst) return false;
         TinCan::PluginHost::restoreState(*inst, state);
-        key = desc.createIdentifierString() + "|" + String(state.hashCode64());
+        key = desc.createIdentifierString();
     }
     auto old = mScorePlayer->setInstrument(std::move(inst));
     old.reset();
     mScoreSoundStrip = strip;
     mScoreSoundKey = key;
+    mScoreSoundGen = strip >= 0 ? mLiveGen[strip] : -1;
     return true;
 }
 
-void SonobusAudioProcessor::refreshScoreSound()
+bool SonobusAudioProcessor::refreshScoreSound()
 {
-    if (mScoreSoundStrip < 0) return;
+    if (mScoreSoundStrip < 0) return true;
     String error;
     auto * src = mScoreSoundStrip < mNumLiveInstruments.load() ? mLiveInstruments[mScoreSoundStrip].getPlugin() : nullptr;
-    if (!src) { setScoreSound(-1, error); return; }   // the strip was emptied: the built-in piano
-    const String key = src->getPluginDescription().createIdentifierString() + "|" + String(TinCan::PluginHost::saveState(*src).hashCode64());
-    if (key != mScoreSoundKey && !setScoreSound(mScoreSoundStrip, error)) setScoreSound(-1, error);
+    if (!src) { setScoreSound(-1, error); return false; }   // the strip was emptied: the built-in piano
+    // copy again only when the strip changed: another plugin, its window opened since, or open now
+    const bool changed = mScoreSoundGen != mLiveGen[mScoreSoundStrip]
+                         || src->getPluginDescription().createIdentifierString() != mScoreSoundKey
+                         || getPluginHost().isEditorOpen(src)
+                         || mScorePlayer->getInstrument() == nullptr;
+    if (!changed) return true;
+    if (setScoreSound(mScoreSoundStrip, error)) return true;
+    setScoreSound(-1, error);
+    return false;
 }
 
 bool SonobusAudioProcessor::setInputInsert(int changroup, int slot, const String & identifier, String & error)
@@ -2337,6 +2345,7 @@ bool SonobusAudioProcessor::setLiveInstrument(int track, const String & identifi
     if (auto * old = li.getPlugin()) host.closeEditor(old);
     auto old = li.setPlugin(std::move(inst));
     old.reset();
+    touchLiveStrip(track);   // T-098: the score's copy of it is out of date
     return true;
 }
 
@@ -2350,8 +2359,10 @@ String SonobusAudioProcessor::getLiveInstrumentName(int track) const
 void SonobusAudioProcessor::showLiveInstrumentWindow(int track)
 {
     if (track < 0 || track >= maxLiveInstruments) return;
-    if (auto * p = mLiveInstruments[track].getPlugin())
+    if (auto * p = mLiveInstruments[track].getPlugin()) {
+        touchLiveStrip(track);   // T-098: its sound may change in there
         getPluginHost().showEditor(*p, p->getName() + " - " + TRANS("Instrument") + " " + String(track + 1));
+    }
 }
 
 // T-087: more Instrument strips, each with its own MIDI keyboard
@@ -2389,8 +2400,9 @@ void SonobusAudioProcessor::removeLiveInstrumentTrack(int track)
     const int last = n - 1;
     if (n > 1) mNumLiveInstruments = n - 1;   // strip 1 is always there: removing the only one empties it
     // T-098: the score played with the removed strip: back to the built-in piano; with a later one: it moved up
+    for (int k = track; k < TinCan::MidiRouter::maxTracks; ++k) touchLiveStrip(k);
     if (mScoreSoundStrip == track) { String e; setScoreSound(-1, e); }
-    else if (mScoreSoundStrip > track) --mScoreSoundStrip;
+    else if (mScoreSoundStrip > track) { --mScoreSoundStrip; mScoreSoundGen = mLiveGen[mScoreSoundStrip]; }
     mLiveInstruments[last].gain = 1.0f;
     mLiveInstruments[last].muted = false;
     mMidiRouter.setDevice(last, String());
@@ -8430,18 +8442,28 @@ void SonobusAudioProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer
     // T-098 (owner 2026-11-29): the metronome switched on while the score plays without it waits
     // silently for the score's next bar line and starts on it, so the clicks line up with the music;
     // the score then follows the metronome's clock, so the two stay locked.
-    if (metenabled && !mLastMetEnabled && !syncmet && mScorePlayer->isOnOwnClock()) mMetWaitForBar = true;
+    // QA T-098: never while a new play is waiting to be applied (L1); a score whose bars aren't whole
+    // quarter notes (5/8, 7/8) has no bar length to join on, so the metronome starts as usual (L3)
+    const int scoreBpb = mScoreBpb.load(std::memory_order_relaxed);
+    const bool scoreSteady = mScorePlayer->isOnOwnClock() && !mScorePlayer->hasPendingRequest() && scoreBpb >= 1;
+    if (metenabled && !mLastMetEnabled && !syncmet && scoreSteady) mMetWaitForBar = true;
+    // playing along with someone else's Play (6b): a running metronome goes quiet and comes back on
+    // the music's next bar line, the same as switching it on (QA L2: no clicks out of step meanwhile)
+    if (mMetResyncToScore.load(std::memory_order_relaxed)) {
+        if (!metenabled || syncmet) mMetResyncToScore = false;
+        else if (scoreSteady) { mMetResyncToScore = false; mMetWaitForBar = true; }
+    }
     bool metJoinsScore = false;
     double scoreBeatNow = 0.0;
     if (mMetWaitForBar) {
-        if (!metenabled || syncmet || !mScorePlayer->isOnOwnClock()) {
+        if (!metenabled || syncmet || !mScorePlayer->isOnOwnClock() || mScorePlayer->hasPendingRequest()) {
             mMetWaitForBar = false;
         }
         else {
             scoreBeatNow = mScorePlayer->getOwnBeat();
             const double rate = getSampleRate() > 0 ? getSampleRate() : 48000.0;
             const double scoreBeatEnd = scoreBeatNow + numSamples * (mettempo > 0 ? mettempo : 100.0) / (60.0 * rate);
-            if (TinCan::scoreBarLineInBlock(scoreBeatNow, scoreBeatEnd, mMetBeatsPerBar.get())) {
+            if (TinCan::scoreBarLineInBlock(scoreBeatNow, scoreBeatEnd, scoreBpb)) {
                 metJoinsScore = true;
                 mMetWaitForBar = false;
             }
@@ -8451,19 +8473,8 @@ void SonobusAudioProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer
         }
     }
 
-    // T-098: playing along with someone else's Play: a running metronome moves onto the score's beats
-    // as soon as the score is going (its clicks jump once, then agree with the music)
-    if (mMetResyncToScore.load(std::memory_order_relaxed)) {
-        if (!metenabled || syncmet) {
-            mMetResyncToScore = false;
-        }
-        else if (mLastMetEnabled && !metJoinsScore && mScorePlayer->isOnOwnClock()) {
-            mMetResyncToScore = false;
-            scoreBeatNow = mScorePlayer->getOwnBeat();
-            mMetronome->startAt(scoreBeatNow);
-            metJoinsScore = true;   // the score follows the metronome from here (below)
-        }
-    }
+    // the bar line came in the first block of a resync, while the metronome was still running: move it now
+    if (metJoinsScore && metenabled == mLastMetEnabled) mMetronome->startAt(scoreBeatNow);
 
     if (metenabled != mLastMetEnabled) {
         if (metenabled) {
@@ -9513,9 +9524,16 @@ void SonobusAudioProcessor::setStateInformationWithOptions (const void* data, in
                     }
                     restoreLiveInstruments(tracks);
                     // what the score plays with (T-098), now the strips are back; an empty strip: built-in
-                    const int strip = (int) extraTree.getProperty(scoreSoundKey, -1);
+                    for (int k = 0; k < TinCan::MidiRouter::maxTracks; ++k) touchLiveStrip(k);
+                    const int strip = jlimit(-1, TinCan::MidiRouter::maxTracks - 1, (int) extraTree.getProperty(scoreSoundKey, -1));
                     String err;
-                    if (strip >= 0 && !setScoreSound(strip, err)) { setScoreSound(-1, err); DBG("score sound: " << err); }
+                    if (strip >= 0 && !setScoreSound(strip, err)) {
+                        // its plugin didn't load: the choice is kept (tried again at Play), the built-in piano meanwhile (QA L4c)
+                        setScoreSound(-1, err);
+                        mScoreSoundStrip = strip;
+                        mScoreSoundGen = -1;
+                        DBG("score sound: " << err);
+                    }
                 }
             }
 

@@ -260,8 +260,12 @@
       if (changed) { fixSelection(); render(); }
     }
     else if (msg.k === "play" && typeof msg.from === "string" && msg.from.length <= 64 && (msg.to === null || (typeof msg.to === "string" && msg.to.length <= 64))) {
-      // T-098: the other person pressed Play: the same bars here, on this computer's own sound
-      if (!rec) startPlay({ from: msg.from, to: msg.to, loop: msg.loop === true, by: lastHeardFrom });
+      // T-098: the other person pressed Play: the same bars here, on this computer's own sound. If we
+      // announced ours a moment ago too, the higher number leads (both sides decide the same way, M2).
+      const theirN = Number.isInteger(msg.n) ? msg.n : 0;
+      const recent = announced && Date.now() - announced.at < 2000 && playing && !playingWith;
+      const weLead = recent && (announced.n > theirN || (announced.n === theirN && myName > String(msg.by || lastHeardFrom)));
+      if (!rec && !weLead) startPlay({ from: msg.from, to: msg.to, loop: msg.loop === true, by: lastHeardFrom });
     }
     else if (msg.k === "stop") {
       if (playing && !rec) stopPlay(true);
@@ -1242,15 +1246,21 @@
   // false when it didn't start (nothing to play, or Loop refused)
   // spec (T-098, playing together): what someone else in the lesson is playing, {from, to, loop, by}
   // (measure ids; to null = to the end). It starts at once, with no count-in, and isn't sent back.
+  // With lead: true it's ours to play and tell the others (Loop pressed while following, QA M3).
   function startPlay(spec) {
     if (!host || !lastView || !lastView.measures.length) return false;
+    const following = !!spec && !spec.lead;
     // T-093: the chosen bars only, or from the selected bar to the end
     const ms = lastView.measures, span = spec ? null : barSpan();
     let from, last;
     if (spec) {
       from = measureOf(spec.from);
       last = spec.to ? measureOf(spec.to) : ms[ms.length - 1];
-      if (!from || !last || last.index < from.index) return false;   // their score isn't ours yet
+      if (!from || !last || last.index < from.index) {
+        // their score hasn't reached us yet (QA L4a)
+        if (following) flash("Couldn't play along yet: the score is still arriving. Press Play when it's here.");
+        return false;
+      }
     } else {
       from = span ? ms[span.i0] : (cursor && measureOf(cursor.m)) || ms[0];
       last = span ? ms[span.i1] : ms[ms.length - 1];
@@ -1276,24 +1286,30 @@
     send({
       t: "play", events: evs.slice(0, 20000), end: to - from.beat,
       bpb: Number.isInteger(quarters) ? quarters : 0,
-      click: spec ? false : $("#click").getAttribute("aria-pressed") === "true",
+      click: following ? false : $("#click").getAttribute("aria-pressed") === "true",
       program: 0,   // piano (the sound picker is gone for now, owner 2026-11-17)
       loop: gap,
-      join: !!spec,   // T-098: a running metronome lines up with what the other person started
+      join: following,   // T-098: a running metronome lines up with what the other person started
     });
     playTo = to - from.beat;
     playFrom = from.beat;
     playing = true;
     playPos = null;
     passStarted = false;
-    // T-098: told to the others once the music really starts (after any count-in), so they start with it
-    announce = spec ? null : { from: from.id, to: span ? last.id : null, loop: useLoop };
-    playingWith = spec ? String(spec.by || "").slice(0, 80) : "";
+    // T-098: told to the others once the music really starts (after any count-in), so they start with it.
+    // n settles who leads when both press Play at once (QA M2): the higher number, then the name.
+    current = { from: from.id, to: spec ? spec.to : (span ? last.id : null), loop: useLoop };
+    announce = following ? null : { ...current, n: Math.floor(Math.random() * 1e9) };
+    playingWith = following ? String(spec.by || "").slice(0, 80) : "";
+    if (following) loop = useLoop;   // the Loop button shows what's playing
+    render();
     syncPlayButton();
     updateStatus();
     return true;
   }
   let announce = null;     // what to tell the others when our playback reaches its first beat (T-098)
+  let current = null;      // what's playing: {from, to, loop} (T-098)
+  let announced = null;    // our last announcement and when, for two Plays at once (QA M2)
   let playingWith = "";    // whose Play we're following (T-098)
   let passStarted = false;   // the first pass has begun (before it, no "Break" in the status)
   let playFrom = 0;
@@ -1327,6 +1343,12 @@
   // T-093: Loop on or off. While the bars play, they start again with the new choice.
   function toggleLoop() {
     loop = !loop;
+    // following someone's Play: the same bars again with Loop changed, and now we lead (QA T-098 M3)
+    if (playing && !rec && playingWith && current) {
+      if (!startPlay({ ...current, loop, lead: true })) loop = !loop;
+      render(); updateStatus();
+      return;
+    }
     // refused (QA T-093): Loop goes back off and what's playing carries on as it was
     if (playing && !rec && !startPlay()) loop = !loop;
     render();
@@ -2580,6 +2602,9 @@
       case "dock":
         showDock(!!m.docked, !!m.canDock);
         break;
+      case "notice":
+        if (typeof m.text === "string") flash(m.text.slice(0, 200));
+        break;
       case "pos":
         if (typeof m.beat === "number") {
           countIn = typeof m.countIn === "number" ? m.countIn : 0;
@@ -2591,7 +2616,11 @@
             const wasBreak = playPos === null;
             playPos = m.beat >= 0 && (playTo === null || m.beat < playTo - 1e-6) ? m.beat + playFrom : null;
             if (playPos !== null) passStarted = true;
-            if (announce && m.beat >= 0 && !rec) { sendPeer({ k: "play", ...announce }); announce = null; }
+            if (announce && m.beat >= 0 && !rec) {
+              sendPeer({ k: "play", ...announce, by: myName });
+              announced = { n: announce.n, at: Date.now() };
+              announce = null;
+            }
             if (loop && wasBreak !== (playPos === null)) updateStatus();   // into or out of the break (T-093)
             syncPlayButton();
           }

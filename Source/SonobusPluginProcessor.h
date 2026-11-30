@@ -367,11 +367,16 @@ public:
     // False with error when that strip is empty or its plugin can't start. Message thread.
     bool setScoreSound(int strip, String & error);
     int getScoreSound() const { return mScoreSoundStrip; }
-    // before playing: the copy follows the strip if its plugin or settings changed since
-    void refreshScoreSound();
+    // before playing: the copy follows the strip if its plugin was changed or its window opened since
+    // (a counter per strip, not the plugin's state: saving a big sampler's state on every Play was slow,
+    // QA T-098 M1). False when it fell back to the built-in piano (the strip was emptied).
+    bool refreshScoreSound();
     // T-098 (playing together): the score was started by someone else in the lesson, with no count-in;
     // a metronome that's already running moves onto its beats at once, so clicks and music agree
     void requestMetronomeResync() { mMetResyncToScore = true; }
+    // the score's bar length in quarter notes for the join above (0: not whole quarters, no join);
+    // kept apart from the metronome's own beats-per-bar setting (QA T-098 L3)
+    void setScoreBeatsPerBar(int bpb) { mScoreBpb = bpb; }
 
     // VST3 effects on an input strip (T-086): slot 0 or 1; an empty identifier empties the slot
     bool setInputInsert(int changroup, int slot, const String & identifier, String & error);
@@ -1399,7 +1404,11 @@ private:
     std::unique_ptr<TinCan::ScorePlayer> mScorePlayer;   // T-080
     std::unique_ptr<TinCan::PluginHost> mPluginHost;     // T-086
     int mScoreSoundStrip = -1;                           // T-098: -1 built-in piano, else the strip copied
-    String mScoreSoundKey;                               // the plugin and settings last copied
+    String mScoreSoundKey;                               // the plugin last copied
+    int mScoreSoundGen = -1;                             // the strip's change counter when copied (-1: not yet)
+    int mLiveGen[TinCan::MidiRouter::maxTracks] = {};    // each strip's change counter (message thread)
+    void touchLiveStrip(int track) { if (track >= 0 && track < TinCan::MidiRouter::maxTracks) ++mLiveGen[track]; }
+    std::atomic<int> mScoreBpb { 0 };
     TinCan::InsertChain mInputInserts[MAX_CHANGROUPS];   // T-086: each input's VST3 effects
     TinCan::LiveInstrument mLiveInstruments[TinCan::MidiRouter::maxTracks];   // T-086/T-087: the Instrument strips
     std::atomic<int> mNumLiveInstruments { 1 };

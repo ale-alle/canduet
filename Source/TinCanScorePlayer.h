@@ -62,6 +62,9 @@ public:
     // score beat where the coming block starts, and from now on following the metronome, whose beat
     // count is `anchor` ahead of the score's
     bool isOnOwnClock() const { return active && !follow; }
+    // a play or stop handed over but not applied yet (it's applied in process()): the join waits (QA T-098 L1)
+    // (audio thread: only tries the lock; if the message thread holds it, a request is on its way)
+    bool hasPendingRequest() { const SpinLock::ScopedTryLockType sl(lock); return !sl.isLocked() || request.pending; }
     double getOwnBeat() const { return ownBeat; }
     void followMetronome(double anchorBeat) { follow = true; anchored = true; anchor = anchorBeat; }
 
