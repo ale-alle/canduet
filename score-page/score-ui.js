@@ -6,6 +6,7 @@
 //
 // App bridge (WebView2 postMessage, JSON):
 //   page -> app  {t:"ready"}
+//                {t:"library"}                          show the school library (T-095)
 //                {t:"send", data}                       to everyone in the lesson (tag canduet-score-1)
 //                {t:"play", events:[[beat,len,midi]], end, bpb, click, program}
 //                {t:"stop"}
@@ -16,6 +17,8 @@
 //                {t:"tempo", bpm}                       the metronome's tempo changed
 //                {t:"pos", beat, playing, countIn}      playback position, about 30 times a second
 //                {t:"notes", e:[[type,ch,note,value,source],...]}  this computer's MIDI input
+//                {t:"piece", url, name, from?, to?, bpm?}  open a school library piece (T-095): url is a
+//                                                       short-lived signed Storage link, read at once
 //
 // Peer messages (each under 3000 bytes):
 //   {k:"ops", ops:[...]}   new changes, or part of a whole score sent to repair a difference
@@ -2556,6 +2559,8 @@
     // what the score plays with (T-098): the built-in piano or a mixer Instrument strip's VST
     $("#playWith").addEventListener("change", (e) => send({ t: "sound", strip: +e.target.value }));
     $("#dockBtn").addEventListener("click", () => send({ t: "dockToggle" }));
+    $("#library").hidden = false;   // T-095: the library is behind the app's sign-in
+    $("#library").addEventListener("click", () => send({ t: "library" }));
     $("#closeBtn").addEventListener("click", () => send({ t: "dockClose" }));
   }
 
@@ -2608,6 +2613,9 @@
       case "notice":
         if (typeof m.text === "string") flash(m.text.slice(0, 200));
         break;
+      case "piece":
+        openPiece(m);
+        break;
       case "pos":
         if (typeof m.beat === "number") {
           countIn = typeof m.countIn === "number" ? m.countIn : 0;
@@ -2639,6 +2647,47 @@
           }
         }
         break;
+    }
+  }
+
+  // T-095: a piece from the school library, chosen in the Library or on an assignment. The app passes a
+  // signed link that works for a minute; it's read straight away and opened like a file (for everyone,
+  // Undo brings the old score back), then the assignment's bars are chosen and its tempo set. Bars count
+  // as the Score shows them, from its first bar (a pickup bar is bar 1).
+  const PIECE_LINK = /^https:\/\/[a-z0-9-]+(\.[a-z0-9-]+)*\.supabase\.co\/storage\/v1\/object\/sign\/library\/[^?#]+\.(musicxml|mxl)\?token=[^#]+$/i;
+  let pieceBusy = false;
+  async function openPiece(m) {
+    if (typeof m.url !== "string" || m.url.length > 4000 || !PIECE_LINK.test(m.url) || pieceBusy) return;
+    const name = (typeof m.name === "string" && m.name.trim() ? m.name.trim() : "Library piece").slice(0, 200);
+    pieceBusy = true;
+    flash("Opening " + name + "…");
+    let r;
+    try {
+      const ctl = new AbortController();
+      const timer = setTimeout(() => ctl.abort(), 30000);
+      const res = await fetch(m.url, { signal: ctl.signal, credentials: "omit", cache: "no-store", referrerPolicy: "no-referrer" });
+      if (!res.ok) throw new Error("http");
+      if (+res.headers.get("content-length") > 20 * 1024 * 1024) throw new Error("big");
+      const bytes = new Uint8Array(await res.arrayBuffer());
+      clearTimeout(timer);
+      if (bytes.length > 20 * 1024 * 1024) throw new Error("big");
+      r = await SI.readScoreFile(bytes, name);
+    } catch (err) {
+      r = { ok: false, error: "That piece couldn't be downloaded. Check the connection and open it again." };
+    } finally {
+      pieceBusy = false;
+    }
+    if (!r.ok) { alert(r.error); updateStatus(); return; }
+    openImported(r, name);
+    const ms = S.view(state).measures;   // the new piece's bars (drawing waits for the next frame)
+    const from = Number.isInteger(m.from) ? m.from : 0, to = Number.isInteger(m.to) ? Math.min(m.to, ms.length) : 0;
+    if (from >= 1 && from <= to) {
+      bars = { a: ms[from - 1].id, b: ms[to - 1].id };
+      render();
+    }
+    if (typeof m.bpm === "number" && m.bpm >= 20 && m.bpm <= 300) {
+      setTempo(m.bpm);
+      send({ t: "tempo", bpm: tempo });
     }
   }
 

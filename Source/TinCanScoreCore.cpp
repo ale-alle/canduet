@@ -180,4 +180,33 @@ bool newer(int64_t s1, const std::string & by1, int64_t s2, const std::string & 
 
 }
 
+bool isLibraryPieceLink(const std::string & url)
+{
+    const std::string scheme = "https://", tail = ".supabase.co", prefix = "/storage/v1/object/sign/library/";
+    if (url.size() > 4000 || url.compare(0, scheme.size(), scheme) != 0) return false;
+    const auto hostEnd = url.find('/', scheme.size());
+    if (hostEnd == std::string::npos) return false;
+    const auto host = url.substr(scheme.size(), hostEnd - scheme.size());
+    if (host.size() <= tail.size() || host.compare(host.size() - tail.size(), tail.size(), tail) != 0) return false;
+    for (char c : host) {
+        const bool ok = (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '.';
+        if (!ok) return false;
+    }
+    const auto q = url.find('?', hostEnd);
+    if (q == std::string::npos || url.find('#') != std::string::npos) return false;
+    const auto path = url.substr(hostEnd, q - hostEnd);
+    if (path.compare(0, prefix.size(), prefix) != 0 || path.find("..") != std::string::npos) return false;
+    auto endsWith = [&](const std::string & e) {
+        if (path.size() <= prefix.size() + e.size()) return false;
+        for (size_t i = 0; i < e.size(); ++i) {
+            char c = path[path.size() - e.size() + i];
+            if (c >= 'A' && c <= 'Z') c = (char) (c - 'A' + 'a');
+            if (c != e[i]) return false;
+        }
+        return true;
+    };
+    if (!endsWith(".musicxml") && !endsWith(".mxl")) return false;
+    return url.compare(q, 7, "?token=") == 0 && url.size() > q + 7;
+}
+
 }

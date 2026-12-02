@@ -3519,6 +3519,18 @@ TinCan::ScoreWindow * SonobusAudioProcessorEditor::getScoreWindow(bool create)
         TinCan::ScoreWindow::Hooks hooks;
         hooks.practice = mLessonView == nullptr || mLessonView->isPractice();
         hooks.myName = [safeThis]() { return safeThis ? safeThis->getMyLessonName() : String(); };
+        // T-095: the school library is a section of Homework & Recordings, behind the app's sign-in
+        hooks.openLibrary = [safeThis]() {
+            if (!safeThis) return;
+            if (safeThis->mLessonView) {
+                safeThis->mLessonView->openTool("homework");
+                if (auto * hw = safeThis->mLessonView->getHomework()) hw->showLibrary();
+            }
+            else {
+                AlertWindow::showMessageBoxAsync(MessageBoxIconType::InfoIcon, TRANS("School library"),
+                    TRANS("The library opens in a lesson or in Practice mode. Sign in and choose Practice on My lessons."));
+            }
+        };
         hooks.sendToPeers = [safeThis](const String & payload) {
             if (!safeThis) return;
             auto & proc = safeThis->processor;
@@ -3785,7 +3797,13 @@ TinCan::LessonView::Hooks SonobusAudioProcessorEditor::makeLessonHooks()
     };
     h.makeHomework = [safeThis](int64 lessonStartMs) -> std::unique_ptr<TinCan::HomeworkPanel> {
         if (!safeThis) return nullptr;
-        return std::make_unique<TinCan::HomeworkPanel>(safeThis->makeSummaryHooks(), lessonStartMs);
+        // T-095: Open on a library piece shows the Score and opens it there
+        auto openInScore = [safeThis](const var & piece) {
+            if (!safeThis) return;
+            safeThis->showScore();
+            if (auto * w = safeThis->getScoreWindow(true)) w->openPiece(piece);
+        };
+        return std::make_unique<TinCan::HomeworkPanel>(safeThis->makeSummaryHooks(), lessonStartMs, std::move(openInScore));
     };
     return h;
 }

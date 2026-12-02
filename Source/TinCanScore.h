@@ -28,6 +28,7 @@ public:
         std::function<void(const String & payload)> sendToPeers;   // to everyone in the lesson
         std::function<StringArray()> peerNames;                    // who's in the lesson now
         std::function<String()> myName;
+        std::function<void()> openLibrary;                         // the page's Library button (T-095)
         bool practice = false;
     };
 
@@ -39,6 +40,10 @@ public:
 
     // a score message from someone in the lesson (message thread)
     void receive(const String & from, const String & payload);
+
+    // T-095: open a school library piece (checked by isLibraryPiece): {url, name, from?, to?, bpm?}.
+    // Kept until the page is ready if it isn't yet.
+    void openPiece(const var & piece);
 
     // false when WebView2 can't run here (the window then just says so)
     bool hasPage() const { return browser != nullptr; }
@@ -80,9 +85,15 @@ private:
     StringArray lastPeers;
     int ticks = 0;
     std::vector<std::pair<String, String>> early;   // peer messages that came before the page was ready
+    var pendingPiece;                                // T-095: a piece to open once the page is ready
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ScoreWindow)
 };
+
+// T-095: a message from the site asking to open a school library piece in the Score:
+// {t:"piece", url, name, from?, to?, bpm?}. The url must be a short-lived signed link to the library bucket
+// in Supabase Storage (D-012); returns the cleaned-up message for ScoreWindow::openPiece, or a void var.
+var checkLibraryPiece(const var & message);
 
 // Shared tempo (T-080): when anyone changes the metronome's tempo in a lesson, everyone's follows.
 // Watches the tempo parameter; the newest change wins (TempoWire in TinCanScoreCore.h).

@@ -29,6 +29,29 @@ std::vector<Hit> runSchedule(ScoreSchedule & s, double startBeat, double bpm, do
     return out;
 }
 
+void testLibraryPieceLink()
+{
+    const std::string ok = "https://abcd1234.supabase.co/storage/v1/object/sign/library/"
+                           "00000000-0000-4000-8000-000000000001/11111111-1111-4111-8111-111111111111.musicxml?token=eyJ.a.b";
+    CHECK(isLibraryPieceLink(ok));
+    CHECK(isLibraryPieceLink("https://x.supabase.co/storage/v1/object/sign/library/a/b.MXL?token=t"));
+    CHECK(!isLibraryPieceLink("http://x.supabase.co/storage/v1/object/sign/library/a/b.mxl?token=t"));          // not https
+    CHECK(!isLibraryPieceLink("https://evil.example/storage/v1/object/sign/library/a/b.mxl?token=t"));          // not Supabase
+    CHECK(!isLibraryPieceLink("https://x.supabase.co.evil.example/storage/v1/object/sign/library/a/b.mxl?token=t"));
+    CHECK(!isLibraryPieceLink("https://u@x.supabase.co/storage/v1/object/sign/library/a/b.mxl?token=t"));       // user info
+    CHECK(!isLibraryPieceLink("https://x.supabase.co:8443/storage/v1/object/sign/library/a/b.mxl?token=t"));    // port
+    CHECK(!isLibraryPieceLink("https://x.supabase.co/storage/v1/object/sign/materials/a/b.pdf?token=t"));      // other bucket
+    CHECK(!isLibraryPieceLink("https://x.supabase.co/storage/v1/object/sign/library/a/b.pdf?token=t"));        // not MusicXML
+    CHECK(!isLibraryPieceLink("https://x.supabase.co/storage/v1/object/sign/library/../materials/b.mxl?token=t"));
+    CHECK(!isLibraryPieceLink("https://x.supabase.co/storage/v1/object/public/library/a/b.mxl?token=t"));      // not signed
+    CHECK(!isLibraryPieceLink("https://x.supabase.co/storage/v1/object/sign/library/a/b.mxl"));                // no token
+    CHECK(!isLibraryPieceLink("https://x.supabase.co/storage/v1/object/sign/library/a/b.mxl?token="));
+    CHECK(!isLibraryPieceLink("https://x.supabase.co/storage/v1/object/sign/library/a/b.mxl?token=t#x"));
+    CHECK(!isLibraryPieceLink("https://x.supabase.co/storage/v1/object/sign/library/.mxl?token=t"));
+    CHECK(!isLibraryPieceLink(ok + std::string(4000, 'a')));
+    CHECK(!isLibraryPieceLink(""));
+}
+
 void testScheduleTiming()
 {
     // 120 bpm at 48 kHz: one beat = 24000 samples
@@ -320,4 +343,5 @@ void runScoreCoreTests()
     testScheduleSkipsBadNotesAndReleases();
     testStartOnMetronome();
     testTempoWire();
+    testLibraryPieceLink();
 }

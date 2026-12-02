@@ -38,6 +38,7 @@ namespace Icons {
     Icon summaries(); // a list
     Icon homework();  // a clipboard with ticks (T-090)
     Icon recording(); // a ring with a dot (T-090)
+    Icon library();   // books on a shelf (T-095)
     Icon board();
     Icon play();
     Icon stop();

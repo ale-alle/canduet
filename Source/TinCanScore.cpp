@@ -43,6 +43,24 @@ String getScorePageURL()
 
 }
 
+var checkLibraryPiece(const var & m)
+{
+    const auto url = m.getProperty("url", var()).toString();
+    if (!isLibraryPieceLink(url.toStdString())) return {};
+    DynamicObject::Ptr out = new DynamicObject();
+    out->setProperty("t", "piece");
+    out->setProperty("url", url);
+    out->setProperty("name", m.getProperty("name", var()).toString().substring(0, 200));
+    const var from = m.getProperty("from", var()), to = m.getProperty("to", var()), bpm = m.getProperty("bpm", var());
+    if ((from.isInt() || from.isInt64()) && (to.isInt() || to.isInt64()) && (int) from >= 1 && (int) from <= (int) to && (int) to <= 400) {
+        out->setProperty("from", (int) from);
+        out->setProperty("to", (int) to);
+    }
+    if ((bpm.isInt() || bpm.isInt64() || bpm.isDouble()) && (double) bpm >= 20.0 && (double) bpm <= 300.0)
+        out->setProperty("bpm", (double) bpm);
+    return var(out.get());
+}
+
 #if JUCE_WEB_BROWSER && JUCE_USE_WIN_WEBVIEW2
 
 // Stays on the score page; links and new windows never open. Messages go to the window.
@@ -184,6 +202,14 @@ ScoreWindow::~ScoreWindow()
     if (processor.getScorePlayer().isPlaying()) stopPlaying(clickMode);
 }
 
+void ScoreWindow::openPiece(const var & piece)
+{
+    auto m = checkLibraryPiece(piece);
+    if (!m.isObject()) return;
+    if (!ready) { pendingPiece = m; return; }
+    post(m);
+}
+
 void ScoreWindow::post(const var & message)
 {
     if (browser && ready) browser->postWebMessage(JSON::toString(message, true));
@@ -222,6 +248,10 @@ void ScoreWindow::handleMessage(const var & m)
         for (auto & e : pending) receive(e.first, e.second);
         postSound();
         postDock(getHolder().isDocked(), getHolder().canDockIn());
+        if (pendingPiece.isObject()) { post(pendingPiece); pendingPiece = var(); }
+    }
+    else if (type == "library") {
+        if (hooks.openLibrary) hooks.openLibrary();
     }
     // the icons the page draws for the app (T-089)
     else if (type == "dockToggle") {
@@ -488,6 +518,7 @@ ScoreWindow::ScoreWindow(SonobusAudioProcessor & p, NoteShare & ns, Hooks h)
 }
 
 ScoreWindow::~ScoreWindow() = default;
+void ScoreWindow::openPiece(const var &) {}
 void ScoreWindow::receive(const String &, const String &) {}
 void ScoreWindow::handleMessage(const var &) {}
 void ScoreWindow::post(const var &) {}

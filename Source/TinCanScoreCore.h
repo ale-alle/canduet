@@ -87,4 +87,9 @@ namespace TempoWire {
     bool newer(int64_t seq, const std::string & by, int64_t seqThan, const std::string & byThan);
 }
 
+// T-095: a link the Score may download a school library piece from: https, a Supabase project
+// (*.supabase.co, D-012), a signed link into the `library` bucket, a .musicxml or .mxl file, with its
+// token; nothing else (no user info, port or fragment), at most 4000 characters.
+bool isLibraryPieceLink(const std::string & url);
+
 }

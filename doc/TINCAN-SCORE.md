@@ -149,6 +149,23 @@ One staff of music that everyone in the lesson writes in together, played on eac
 - A note belongs to the audio block that holds its nearest sample, the same rule as the metronome's clicks.
 - TinySoundFont's voices are made before playing, so the audio thread never allocates. Its output goes to this computer's speakers only, never to the others.
 
+## School library (T-095, D-033)
+
+The school's MusicXML scales, arpeggios, chord studies and pieces live behind the website's sign-in
+(Supabase Storage bucket `library`, rules in the site's `supabase/migrations/20261201000000_library.sql`).
+The Score never signs in itself:
+
+1. The Score's **Library** icon (next to Open, only inside the app) sends `{t:"library"}`; the editor opens
+   Homework & Recordings on its third section, **Library**, which shows `<site>/library?app=canduet`.
+2. **Open** there (or *Open in the Score* on an assignment in Homework) asks Storage for a 60-second signed
+   link and posts `{t:"piece", url, name, from?, to?, bpm?}`. `HomeworkPanel::Browser` accepts it only from
+   the site's own pages and passes it through `checkLibraryPiece` (link must pass `isLibraryPieceLink`:
+   https, `*.supabase.co`, `/storage/v1/object/sign/library/…​.musicxml|.mxl?token=…`; bars 1–400, tempo
+   20–300). The editor shows the Score and calls `ScoreWindow::openPiece` (kept until the page is ready).
+3. The page checks the link again, downloads it at once (20 MB limit, 30 s), opens it like Open… does (for
+   everyone, Undo brings the old score back), chooses the bars (counted as the Score shows them: a pickup
+   is bar 1) and sets the metronome to the tempo.
+
 ## Tests
 - `node --test score-page/tests/score-import.test.js` (T-094): our own exports come back exactly (treble, bass, piano, and a longer score with key/time changes, rests, chords, ties, triplets) and export again to the same MusicXML; a file from another program (pickup, grace note, double dot, second voice, quintuplets, quarter-tone, drum note, lyrics, dynamics, chord symbol, repeat, overfull bar, second part) opens with a notice for each; piano and guitar (tab, octave clef, transposing) parts; picking a part; slurs; malformed and unsupported files; limits (401 bars, 6000+ notes, over 20 MB, deep nesting); DOCTYPE entities never expanded; `.mxl` deflated/stored, with or without container.xml, zip bomb and broken zips; UTF-16; `.score.json` still opens.
 - Checked by hand against public scores from the music21 corpus (Bach chorales, a Beethoven and a Mozart quartet, Joplin, Schoenberg, a Schumann trio, a lead sheet): all open in 1-77 ms, every part of each, with the notices expected.
