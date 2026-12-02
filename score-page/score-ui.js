@@ -2661,8 +2661,9 @@
     if (typeof m.url !== "string" || m.url.length > 4000 || !PIECE_LINK.test(m.url)) return;
     const name = (typeof m.name === "string" && m.name.trim() ? m.name.trim() : "Library piece").slice(0, 200);
     if (pieceBusy) { flash("Already opening a piece…"); return; }
-    // like New, ask first when others are in the lesson: it replaces the score for everyone
-    if (peers.length && !confirm("Open " + name + " in the score? This replaces it for everyone. (Undo brings it back.)")) return;
+    // like New, ask first in a lesson (not Practice): it replaces the score for everyone. Not on who's
+    // here: when this opens the Score, the list of people arrives a moment later (QA T-095).
+    if (!practice && !confirm("Open " + name + " in the score? This replaces it for everyone. (Undo brings it back.)")) return;
     pieceBusy = true;
     flash("Opening " + name + "…");
     let r, timer = 0;
