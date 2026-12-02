@@ -196,6 +196,8 @@ bool isLibraryPieceLink(const std::string & url)
     if (q == std::string::npos || url.find('#') != std::string::npos) return false;
     const auto path = url.substr(hostEnd, q - hostEnd);
     if (path.compare(0, prefix.size(), prefix) != 0 || path.find("..") != std::string::npos) return false;
+    // our object names are <uuid>/<uuid>.<ext>: nothing encoded, no backslashes or spaces
+    for (char c : url) if (c == '%' || c == 0x5c || (unsigned char) c <= ' ' || c == 0x7f) return false;
     auto endsWith = [&](const std::string & e) {
         if (path.size() <= prefix.size() + e.size()) return false;
         for (size_t i = 0; i < e.size(); ++i) {

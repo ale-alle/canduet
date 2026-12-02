@@ -1615,9 +1615,9 @@
     importSource = null;
     $("#score").focus();
   }
-  function openImported(r, name) {
+  function openImported(r, name) {   // false when nothing was opened
     const ops = S.opsFromFile(session, r.file);
-    if (!ops) { alert("That file isn't a CanDuet score."); return; }
+    if (!ops) { alert("That file isn't a CanDuet score."); return false; }
     $("#importBox").hidden = true;
     if (playing) stopPlay();
     act(ops);
@@ -1630,7 +1630,7 @@
     }
     const parts = r.parts || [];
     importSource = r.text ? { text: r.text, name } : null;
-    if (!r.notices.length && parts.length < 2) { $("#importBox").hidden = true; flash("Opened " + name); return; }
+    if (!r.notices.length && parts.length < 2) { $("#importBox").hidden = true; flash("Opened " + name); return true; }
     $("#importTitle").textContent = "Opened " + name + (parts.length > 1 ? ": " + parts[r.part].name : "");
     const pick = $("#importPart");
     pick.textContent = "";
@@ -1643,6 +1643,7 @@
     list.hidden = !r.notices.length;
     $("#importBox").hidden = false;
     $("#importClose").focus();
+    return true;
   }
 
   // staccato on (or off, when they all have it) for the selected notes
@@ -2657,28 +2658,31 @@
   const PIECE_LINK = /^https:\/\/[a-z0-9-]+(\.[a-z0-9-]+)*\.supabase\.co\/storage\/v1\/object\/sign\/library\/[^?#]+\.(musicxml|mxl)\?token=[^#]+$/i;
   let pieceBusy = false;
   async function openPiece(m) {
-    if (typeof m.url !== "string" || m.url.length > 4000 || !PIECE_LINK.test(m.url) || pieceBusy) return;
+    if (typeof m.url !== "string" || m.url.length > 4000 || !PIECE_LINK.test(m.url)) return;
     const name = (typeof m.name === "string" && m.name.trim() ? m.name.trim() : "Library piece").slice(0, 200);
+    if (pieceBusy) { flash("Already opening a piece…"); return; }
+    // like New, ask first when others are in the lesson: it replaces the score for everyone
+    if (peers.length && !confirm("Open " + name + " in the score? This replaces it for everyone. (Undo brings it back.)")) return;
     pieceBusy = true;
     flash("Opening " + name + "…");
-    let r;
+    let r, timer = 0;
     try {
       const ctl = new AbortController();
-      const timer = setTimeout(() => ctl.abort(), 30000);
-      const res = await fetch(m.url, { signal: ctl.signal, credentials: "omit", cache: "no-store", referrerPolicy: "no-referrer" });
+      timer = setTimeout(() => ctl.abort(), 30000);
+      const res = await fetch(m.url, { signal: ctl.signal, credentials: "omit", cache: "no-store", referrerPolicy: "no-referrer", redirect: "error" });
       if (!res.ok) throw new Error("http");
       if (+res.headers.get("content-length") > 20 * 1024 * 1024) throw new Error("big");
       const bytes = new Uint8Array(await res.arrayBuffer());
-      clearTimeout(timer);
       if (bytes.length > 20 * 1024 * 1024) throw new Error("big");
       r = await SI.readScoreFile(bytes, name);
     } catch (err) {
       r = { ok: false, error: "That piece couldn't be downloaded. Check the connection and open it again." };
     } finally {
+      clearTimeout(timer);
       pieceBusy = false;
     }
     if (!r.ok) { alert(r.error); updateStatus(); return; }
-    openImported(r, name);
+    if (!openImported(r, name)) return;
     const ms = S.view(state).measures;   // the new piece's bars (drawing waits for the next frame)
     const from = Number.isInteger(m.from) ? m.from : 0, to = Number.isInteger(m.to) ? Math.min(m.to, ms.length) : 0;
     if (from >= 1 && from <= to) {

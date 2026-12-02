@@ -39,7 +39,9 @@ public:
         // T-095: Open on a library piece (the Library or an assignment)
         if (m.getProperty("t", var()).toString() == "piece" && openInScore) {
             auto piece = checkLibraryPiece(m);
-            if (piece.isObject()) openInScore(piece);
+            // later, not now: showing the Score can dock it in this panel's place, which closes the
+            // panel and this browser while we're still in its callback (QA T-095)
+            if (piece.isObject()) MessageManager::callAsync([fn = openInScore, piece] { fn(piece); });
         }
     }
 
@@ -70,7 +72,7 @@ HomeworkPanel::HomeworkPanel(SummaryHooks summaryHooks, int64 lessonStartMs, std
         libraryBrowser->setFitSize(340, 360);
         addChildComponent(libraryBrowser.get());
     }
-    noBrowser.setText(TRANS("Homework needs Microsoft Edge WebView2, which isn't installed on this computer. "
+    noBrowser.setText(TRANS("Homework and the library need Microsoft Edge WebView2, which isn't installed on this computer. "
                             "You can see it on My lessons at tincanstudios.ca."), dontSendNotification);
     noBrowser.setJustificationType(Justification::centred);
     noBrowser.setColour(Label::textColourId, TinCanTheme::muted);

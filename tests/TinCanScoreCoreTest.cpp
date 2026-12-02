@@ -50,6 +50,11 @@ void testLibraryPieceLink()
     CHECK(!isLibraryPieceLink("https://x.supabase.co/storage/v1/object/sign/library/.mxl?token=t"));
     CHECK(!isLibraryPieceLink(ok + std::string(4000, 'a')));
     CHECK(!isLibraryPieceLink(""));
+    CHECK(!isLibraryPieceLink("https://x.supabase.co/storage/v1/object/sign/library/%2e%2e/materials/b.mxl?token=t"));
+    const char bs = 0x5c, tab = 0x09, nl = 0x0a;   // backslash, tab, newline
+    CHECK(!isLibraryPieceLink(std::string("https://x.supabase.co") + bs + "@evil.example/storage/v1/object/sign/library/a/b.mxl?token=t"));
+    CHECK(!isLibraryPieceLink(std::string("https://x.supabase.co/storage/v1/object/sign/library/a/b") + tab + "c.mxl?token=t"));
+    CHECK(!isLibraryPieceLink(std::string("https://x.supabase.co/storage/v1/object/sign/library/a/b.mxl?token=t") + nl + "x"));
 }
 
 void testScheduleTiming()
