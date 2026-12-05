@@ -6,6 +6,7 @@
 #include "TinCanNotes.h"
 #include "SonobusPluginProcessor.h"
 #include "TinCanPaths.h"
+#include "TinCanBeatClock.h"
 
 namespace TinCan {
 
@@ -21,7 +22,7 @@ void BeatIndicator::update(double pos, int bpb, int note, int clicks, double cou
     position = pos;
     beatsPerBar = jmax(1, bpb);
     noteValue = (note == 8 || note == 16) ? note : 4;
-    clicksPerQuarter = jmax(noteValue / 4, clicks);
+    clicksPerQuarter = BeatClock::effectiveSubdivision(clicks, noteValue);
     const bool nowCountIn = countInRemaining > 0.0;
     // repaint when the lit beat or click moves, and a few times within a beat for the fade
     const double beatLen = 4.0 / noteValue, barLen = beatsPerBar * beatLen;
@@ -331,7 +332,7 @@ void MetronomePanel::updateSubdivisions(int noteValue)
     const int least = noteValue / 4;
     if (least <= 1) options.push_back({ 1, Icons::quarter(), {}, {}, TRANS("A click every quarter note") });
     if (least <= 2) options.push_back({ 2, Icons::eighths(), {}, {}, TRANS("A click every eighth note") });
-    if (least <= 2) options.push_back({ 3, Icons::triplet(), {}, {}, TRANS("Triplets: three clicks every quarter note") });
+    if (least <= 2) options.push_back({ 3, Icons::triplet(), {}, {}, least == 2 ? TRANS("Triplets: three clicks every eighth note") : TRANS("Triplets: three clicks every quarter note") });
     options.push_back({ 4, Icons::sixteenths(), {}, {}, TRANS("A click every sixteenth note") });
     subdivisionPicker.setOptions(std::move(options), jmax(least, getIntParam(SonobusAudioProcessor::paramMetSubdivision)));
     resized();

@@ -119,8 +119,10 @@ void WorkspaceWindow::receive(const String & from, const String & payload)
 {
     if (browser == nullptr || !ready || !hooks.shared) return;   // a page opened later asks for the board
     if (payload.length() < 3 || payload.length() > kBoardMaxPayload || payload[1] != '|') return;
-    // the teacher's app treats everyone else as a student; a student's app believes the sender
-    const bool fromTeacher = !hooks.teacher && payload[0] == 'T';
+    // the teacher's app treats everyone else as a student. A student's app believes the sender only
+    // in a one-to-one lesson, where the other person is the teacher (QA T-103: in a group a student
+    // could claim it; until the lesson server says who the teacher is, everyone is a student there)
+    const bool fromTeacher = !hooks.teacher && payload[0] == 'T' && hooks.peerCount && hooks.peerCount() == 1;
     DynamicObject::Ptr m = new DynamicObject();
     m->setProperty("t", "peer");
     m->setProperty("from", from.substring(0, 80));

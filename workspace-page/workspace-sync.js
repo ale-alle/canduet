@@ -21,8 +21,13 @@
   "use strict";
 
   const PART = 2600;                  // characters per message (the app's limit is 3000)
-  const MAX_FILE = 2 * 1024 * 1024;   // a picture as a data URL, at most
-  const MAX_PARTS = Math.ceil((MAX_FILE + 400) / (PART - 120)) + 2;
+  const HOST = 2900;                  // and as the page hands it to the app, escaped once more (QA T-103)
+  const MAX_FILE = 1024 * 1024;       // a picture as a data URL, at most
+  const MAX_PARTS = Math.ceil((MAX_FILE + 400) / 600) + 2;
+  const MAX_BUFFERED = 6 * 1024 * 1024;   // characters of unfinished messages kept, all senders
+  // removals and clears a student can only make with their own name (QA T-103)
+  const NEEDS_AUTHOR = { removeCard: 1, removeMark: 1, clearMarks: 1, reset: 1 };
+  const fits = (s) => s.length <= PART && JSON.stringify({ t: "peer", d: s }).length <= HOST;
   const KEY_RE = /^[A-Za-z0-9_.:-]{1,64}$/;
   const DATA_RE = /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/;
 
@@ -35,14 +40,15 @@
 
   // a long JSON string in pieces that each fit one message
   function split(json, id) {
-    if (json.length <= PART) return [json];
-    // each piece measured as it will be sent: quotes and backslashes in it are escaped again
+    if (fits(json)) return [json];
+    // each piece measured as it reaches the app: escaped inside the part, and again when the page
+    // wraps it for the app (a quote ends up four characters long)
     const size = PART - 120;   // room for the wrapper
     const pieces = [];
     for (let pos = 0; pos < json.length;) {
       let piece = json.slice(pos, pos + size);
       let len;
-      while ((len = JSON.stringify(piece).length) > size && piece.length > 1) {
+      while ((len = JSON.stringify(JSON.stringify(piece)).length) > size && piece.length > 1) {
         piece = piece.slice(0, Math.max(1, Math.floor(piece.length * size / len) - 2));
       }
       pieces.push(piece);
@@ -54,26 +60,37 @@
 
   // puts pieces back together, per sender; forgets unfinished ones after a while
   function createJoiner(now) {
-    const open = new Map();   // from + "/" + id -> { n, got, parts, t }
-    return function join(from, m) {
+    const open = new Map();   // from + "/" + id -> { from, n, got, parts, t, chars }
+    let buffered = 0;
+    const drop = (k) => { const v = open.get(k); if (v) { buffered -= v.chars; open.delete(k); } };
+    function join(from, m) {
       const t = now();
-      for (const [k, v] of open) if (t - v.t > 30000) open.delete(k);
+      for (const [k, v] of open) if (t - v.t > 30000) drop(k);
       if (typeof m.id !== "string" || m.id.length > 64 || !Number.isInteger(m.n) || m.n < 2 || m.n > MAX_PARTS
           || !Number.isInteger(m.i) || m.i < 0 || m.i >= m.n || typeof m.s !== "string" || m.s.length > PART) return null;
       const key = from + "/" + m.id;
       let v = open.get(key);
       if (!v) {
-        // many half-received messages (pieces lost on the way): the oldest is given up, never the new one
-        if (open.size >= 64) open.delete(open.keys().next().value);
-        v = { n: m.n, got: 0, parts: new Array(m.n), t };
+        // many half-received messages (pieces lost on the way): the oldest is given up, never the
+        // new one; at most 64 per sender and 256 in all (the memory is capped below)
+        const mine = [...open.entries()].filter(([, x]) => x.from === from);
+        if (mine.length >= 64) drop(mine[0][0]);
+        if (open.size >= 256) drop(open.keys().next().value);
+        v = { from, n: m.n, got: 0, parts: new Array(m.n), t, chars: 0 };
         open.set(key, v);
       }
       if (v.n !== m.n || v.parts[m.i] !== undefined) return null;
-      v.parts[m.i] = m.s; v.got++; v.t = t;
+      // a cap on what's kept for unfinished messages (QA T-103): the oldest others go first
+      while (buffered + m.s.length > MAX_BUFFERED && open.size > 1) drop([...open.keys()].find((k) => k !== key));
+      v.parts[m.i] = m.s; v.got++; v.t = t; v.chars += m.s.length; buffered += m.s.length;
       if (v.got < v.n) return null;
-      open.delete(key);
+      drop(key);
       return v.parts.join("");
-    };
+    }
+    // pieces are still arriving from someone: a picture is probably on its way
+    join.busy = () => { const t = now(); for (const v of open.values()) if (t - v.t < 3000) return true; return false; };
+    join.buffered = () => buffered;
+    return join;
   }
 
   // W: workspace-model; opts: { state, post(string), apply(op, role) -> changed, merge(snap, role) -> changed,
@@ -84,6 +101,8 @@
     const queue = [];              // strings waiting to go out (paced by pump)
     let msgCounter = 0;
     let lastSnapAt = -1e9, snapWanted = false;
+    let snapEvery = 4000;          // doubles while the other side's board doesn't change, up to 20 s (QA T-103)
+    let lastPeerHash = "";
     const asked = new Map();       // file key -> when we last asked for it
     const sentFile = new Map();    // file key + "/" + who asked -> when we last sent it to them
 
@@ -97,7 +116,7 @@
     let lastPump = -1;
     function pump(perTick) {
       const t = now();
-      const count = lastPump < 0 ? perTick : Math.min(40, Math.max(perTick, Math.round(perTick * (t - lastPump) / 50)));
+      const count = lastPump < 0 ? perTick : Math.min(Math.max(40, perTick), Math.max(perTick, Math.round(perTick * (t - lastPump) / 50)));
       lastPump = t;
       for (let i = 0; i < count && queue.length; i++) opts.post(queue.shift());
       return queue.length;
@@ -107,9 +126,15 @@
 
     // the whole board, as one message per operation: on a lossy connection each repair round
     // brings over whatever arrived, instead of one huge message that is lost if any piece is
-    function sendSnapshot(force) {
+    function sendSnapshot(force, peerHash) {
       const t = now();
-      if (!force && (t - lastSnapAt < 4000 || queue.length > 40)) { snapWanted = true; return false; }
+      if (queue.length > 40) { snapWanted = true; return false; }   // still sending: later
+      if (force ? t - lastSnapAt < 1500 : t - lastSnapAt < snapEvery) { if (!force) snapWanted = true; return false; }
+      if (!force) {
+        // their board changed since the last one (it helped): keep going; stuck: slow down
+        snapEvery = peerHash !== undefined && peerHash !== lastPeerHash ? 4000 : Math.min(20000, snapEvery * 2);
+        if (peerHash !== undefined) lastPeerHash = peerHash;
+      }
       lastSnapAt = t; snapWanted = false;
       const snap = W.snapshot(opts.state);
       out({ k: "snap", snap: { v: snap.v, clock: snap.clock, ops: [], removed: snap.removed } });
@@ -129,6 +154,7 @@
     const missingSince = new Map();
     function askForFiles(soon) {
       const t = now();
+      if (soon && joiner.busy()) return;   // pieces still arriving: give them time
       const keys = missingFiles().filter((k) => {
         if (!missingSince.has(k)) missingSince.set(k, t);
         if (soon && t - missingSince.get(k) < 10000) return false;
@@ -142,6 +168,7 @@
       const f = opts.files.get(key);
       if (!f || typeof f.data !== "string") return;   // only pictures this computer made small
       const t = now(), k = key + "/" + (forWhom || "");
+      if (queue.length > 2000) return;   // asked for too much at once: they'll ask again
       if (sentFile.has(k) && t - sentFile.get(k) < 5000) return;   // they asked again before it could arrive
       if (sentFile.size > 500) sentFile.clear();
       sentFile.set(k, t);
@@ -169,7 +196,12 @@
       }
       switch (m.k) {
         case "op":
-          if (m.op && typeof m.op === "object" && !Array.isArray(m.op) && opts.apply({ ...m.op, role }, role)) {
+          if (!m.op || typeof m.op !== "object" || Array.isArray(m.op)) break;
+          // a student removes, clears and renames only as themselves (QA T-103); a snapshot only adds and moves
+          if (role !== "teacher" && NEEDS_AUTHOR[m.op.type] && (m.s === 1 || m.op.by !== String(from))) break;
+          if (role !== "teacher" && m.op.type === "updateCard" && m.op.changes && typeof m.op.changes === "object"
+              && Object.prototype.hasOwnProperty.call(m.op.changes, "name") && (m.s === 1 || m.op.by !== String(from))) break;
+          if (opts.apply({ ...m.op, role }, role)) {
             opts.changed();
             askForFiles(m.s !== 1);
           }
@@ -178,11 +210,13 @@
           sendSnapshot(true);
           break;
         case "snap":
-          if (opts.merge(m.snap, role)) opts.changed();
+          if (opts.merge(m.snap, role, String(from))) opts.changed();
           askForFiles(false);
           break;
         case "dig":
-          if (typeof m.h === "string" && m.h !== fingerprint()) sendSnapshot(false);
+          if (typeof m.h !== "string") break;
+          if (m.h !== fingerprint()) sendSnapshot(false, m.h);
+          else snapEvery = 4000;   // we agree again
           break;
         case "need":
           if (Array.isArray(m.keys)) m.keys.slice(0, 40).forEach((k) => { if (typeof k === "string" && KEY_RE.test(k)) sendFile(k, String(from)); });
@@ -209,5 +243,5 @@
     return { sendOp, receive, tick, hello, pump, sendSnapshot, pending: () => queue.length };
   }
 
-  return { PART, MAX_FILE, hash, split, createJoiner, createSync };
+  return { PART, HOST, MAX_FILE, hash, split, createJoiner, createSync };
 });

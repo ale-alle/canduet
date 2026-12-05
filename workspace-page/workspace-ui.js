@@ -62,7 +62,7 @@
     state, files,
     post: (d) => toHost({ t: "peer", d }),
     apply: (op) => W.applyOp(state, op),
-    merge: (snap, senderRole) => W.mergeSnapshot(state, snap, senderRole),
+    merge: (snap, senderRole, senderName) => W.mergeSnapshot(state, snap, senderRole, senderName),
     changed: () => render(),
     gotFile: (key, data) => {
       files.set(key, { url: data });

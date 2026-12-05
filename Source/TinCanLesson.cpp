@@ -309,7 +309,7 @@ void LessonView::loadLayout()
         if (state.length() < 200) mixerWindowState = state;
     }
     if (const var c = v.getProperty("chat", var()); c.isObject()) {
-        chatOut = (bool) c.getProperty("out", false);
+        chatOut = (bool) c.getProperty("out", false) && !info.practice;
         const auto state = c.getProperty("window", var()).toString();
         if (state.length() < 200) chatWindowState = state;
     }
@@ -1238,6 +1238,7 @@ void LessonView::handleMessage(const var & message)
         setChatOut((bool) value);
     }
     else if (type == "chatShow") {
+        if (info.practice) return;
         // the Chat button while the chat has its own window: show or hide that window
         showChatWindow(!(chatWindow && chatWindow->isVisible() && !chatWindow->isMinimised()));
         if (chatWindow && chatWindow->isMinimised()) chatWindow->setMinimised(false);

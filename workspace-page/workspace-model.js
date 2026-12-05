@@ -303,9 +303,10 @@
   }
 
   // senderRole comes from what the app knows about the sender (the lesson's teacher), never from
-  // the snapshot itself. Only the teacher's snapshot can remove things the receiver still has;
-  // anyone's can add what the receiver missed.
-  function mergeSnapshot(state, snap, senderRole) {
+  // the snapshot itself. Only the teacher's snapshot can remove things the receiver still has
+  // (and, T-103, anyone's can remove their own things: senderName is the name the app saw the
+  // message come from, so a lost "erase" is repaired); anyone's can add what the receiver missed.
+  function mergeSnapshot(state, snap, senderRole, senderName) {
     if (senderRole !== "teacher" && senderRole !== "student") return false;
     if (!snap || snap.v !== VERSION || !Array.isArray(snap.ops) || snap.ops.length > LIMITS.cards * 8 + LIMITS.marks) return false;
     let changed = false;
@@ -313,7 +314,7 @@
       for (const id of snap.removed.slice(0, 4000)) {
         if (!isId(id) || state.removed[id]) continue;
         const has = state.cards[id] || state.marks[id];
-        if (has && senderRole !== "teacher") continue;
+        if (has && senderRole !== "teacher" && !(typeof senderName === "string" && senderName !== "" && has.owner === senderName)) continue;
         state.removed[id] = 1;
         if (state.cards[id]) { applyOp(state, { v: VERSION, type: "removeCard", id, by: "snapshot", ts: Math.max(1, state.clock), role: "teacher" }); changed = true; }
         if (state.marks[id]) { delete state.marks[id]; changed = true; }

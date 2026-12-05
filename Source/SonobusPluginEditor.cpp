@@ -3463,7 +3463,8 @@ TinCan::WorkspaceWindow * SonobusAudioProcessorEditor::getWorkspaceWindow(bool c
 {
     // a board made outside a lesson isn't the lesson's: a lesson gets a new, shared one (T-103)
     const bool shouldShare = mLessonView != nullptr && !mLessonView->isPractice();
-    if (mWorkspaceWindow && create && mWorkspaceWindow->isShared() != shouldShare && !mWorkspaceWindow->isVisible())
+    if (mWorkspaceWindow && create && mWorkspaceWindow->isShared() != shouldShare && !mWorkspaceWindow->isVisible()
+        && !mWorkspaceWindow->getHolder().isDocked())
         mWorkspaceWindow.reset();
     if (!mWorkspaceWindow && create) {
         // T-103: in a lesson the board is shared with everyone in it, through the peer channel

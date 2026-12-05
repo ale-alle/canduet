@@ -45,8 +45,17 @@ public:
     int getNoteValue() const { return noteValue; }
     // a bar's length in quarter notes (6/8: 3)
     double getBarLength() const { return beatsPerBar * 4.0 / noteValue; }
-    // the clicks per quarter actually used: at least one per counted beat
-    int getEffectiveSubdivision() const { return subdivision < noteValue / 4 ? noteValue / 4 : subdivision; }
+    // the clicks per quarter actually used: a click on every counted beat, the division within it
+    // (QA T-103: triplets in /8 are each eighth in three, 6 a quarter; 16ths in /8 are 4 a quarter)
+    static int effectiveSubdivision(int subdivision, int noteValue)
+    {
+        const int beat = noteValue >= 4 ? noteValue / 4 : 1;   // counted beats per quarter
+        const int sub = subdivision < 1 ? 1 : subdivision;
+        int a = sub, b = beat;
+        while (b != 0) { const int r = a % b; a = b; b = r; }
+        return sub / a * beat;   // least common multiple
+    }
+    int getEffectiveSubdivision() const { return effectiveSubdivision(subdivision, noteValue); }
 
     // start again from beat 0, with the count-in first if one is set
     void restart();

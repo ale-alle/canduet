@@ -3195,7 +3195,7 @@ bool SonobusAudioProcessor::handleOtherMessage(EndpointState * endpoint, const c
                     from = peer->userName;
                 }
                 else if (TinCan::isRecordingTag(tags) || tags == TinCan::kVideoIdTag || tags == TinCan::NoteWire::Tag
-                         || tags == "canduet-board-1") {
+                         || tags.startsWith("canduet-board-") || tags.startsWith("canduet-score-") || tags.startsWith("canduet-tempo-")) {
                     return false;
                 }
             }

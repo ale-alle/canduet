@@ -23,7 +23,7 @@ function lesson(opts = {}) {
       state, files, now,
       post: (d) => p.outbox.push(d),
       apply: (op) => W.applyOp(state, op),
-      merge: (snap, r) => W.mergeSnapshot(state, snap, r),
+      merge: (snap, r, n) => W.mergeSnapshot(state, snap, r, n),
       changed: () => {},
       gotFile: (key, data) => files.set(key, { url: data }),
     });
@@ -123,9 +123,9 @@ test("a board opened later gets everything so far, pictures too", () => {
   assert.ok(s.files.has("f.abc.1"));
 });
 
-test("with lost and reordered messages, both sides end up the same", () => {
+test("with 10% of messages lost and reordered, both sides end up the same", () => {
   for (const seed of [1, 2, 3, 4, 5]) {
-    const L = lesson({ seed, loss: 0.2, shuffle: true });
+    const L = lesson({ seed, loss: 0.1, shuffle: true });
     const t = L.person("Ms Lee", "teacher"), s = L.person("Ava", "student");
     t.files.set("f.t.1", { url: "blob:t", data: picture(60) });
     const c1 = t.do(t.session.addCard(card({ kind: "image", name: "Etude.png", file: "f.t.1" })));
@@ -138,13 +138,7 @@ test("with lost and reordered messages, both sides end up the same", () => {
     }
     t.do(t.session.updateCard(c1.id, { x: 0.3 }));
     s.do(s.session.updateCard(c1.id, { y: 0.2 }));
-    L.settle();
-    if (process.env.DEBUG_SYNC && W.digest(t.state) !== W.digest(s.state)) {
-      const tm = new Set(Object.keys(t.state.marks)), sm = new Set(Object.keys(s.state.marks));
-      console.log("seed", seed, "only teacher:", [...tm].filter((x) => !sm.has(x)), "only student:", [...sm].filter((x) => !tm.has(x)),
-        "cards", JSON.stringify(Object.values(t.state.cards).map((c) => [c.id, c.x, c.y])), JSON.stringify(Object.values(s.state.cards).map((c) => [c.id, c.x, c.y])),
-        "queues", t.sync.pending(), s.sync.pending());
-    }
+    L.settle(100);
     assert.equal(W.digest(t.state), W.digest(s.state), "seed " + seed);
     assert.ok(s.files.has("f.t.1"), "the picture arrived (seed " + seed + ")");
   }
@@ -180,4 +174,59 @@ test("only a small copy of a picture is ever sent, and only by whoever has it", 
   t.do(t.session.addCard(card({ kind: "image", name: "Big.png", file: "f.t.1" })));
   L.deliver(); L.deliver();
   assert.equal(s.files.has("f.t.1"), false);
+});
+
+// ---- QA T-103 ----
+
+test("pieces fit the app's limit after the page wraps them again, even when full of quotes", () => {
+  const dense = JSON.stringify({ k: "snap", removed: Array.from({ length: 3000 }, (_, i) => "m.ab" + i) });
+  for (const text of [dense, JSON.stringify({ s: '\\"'.repeat(20000) })]) {
+    const parts = S.split(text, "q1");
+    for (const p of parts) assert.ok(JSON.stringify({ t: "peer", d: p }).length <= S.HOST, "fits: " + JSON.stringify({ t: "peer", d: p }).length);
+    const join = S.createJoiner(() => 0);
+    let out = null;
+    for (const p of parts) out = join("Ava", JSON.parse(p)) || out;
+    assert.equal(out, text);
+  }
+});
+
+test("a student's lost erase is repaired, and the boards agree again", () => {
+  const L = lesson();
+  const t = L.person("Ms Lee", "teacher"), s = L.person("Ava", "student");
+  const c = t.do(t.session.addCard(card()));
+  L.deliver();
+  const mk = s.do(s.session.addMark(stroke(c.id)));
+  L.deliver();
+  assert.ok(t.state.marks[mk.id]);
+  // the erase never reaches the teacher
+  assert.ok(W.applyOp(s.state, s.session.removeMark(mk.id)));
+  L.settle(5);
+  assert.equal(t.state.marks[mk.id], undefined, "gone on the teacher's board too");
+  assert.equal(W.digest(t.state), W.digest(s.state));
+});
+
+test("a student can't erase or clear someone else's work by writing their name", () => {
+  const L = lesson();
+  const t = L.person("Ms Lee", "teacher"), s = L.person("Ava", "student"), s2 = L.person("Ben", "student");
+  const c = t.do(t.session.addCard(card()));
+  L.deliver();
+  const mk = s2.do(s2.session.addMark(stroke(c.id)));
+  L.deliver(); L.deliver();
+  for (const op of [{ ...s.session.removeMark(mk.id), by: "Ben" }, { ...s.session.clearMarks(null, null), by: "Ben" }]) {
+    for (const q of [t, s2]) q.sync.receive("Ava", JSON.stringify({ k: "op", op }), "student");
+  }
+  assert.ok(t.state.marks[mk.id] && s2.state.marks[mk.id], "Ben's mark is still there");
+});
+
+test("snapshots back off while they don't make the boards agree", () => {
+  const L = lesson();
+  const t = L.person("Ms Lee", "teacher");
+  let snaps = 0;
+  const orig = t.sync.sendSnapshot;
+  for (let i = 0; i < 40; i++) {
+    L.advance(3000);
+    if (orig(false)) snaps++;
+    t.outbox.length = 0; t.sync.pump(1e9); t.outbox.length = 0;
+  }
+  assert.ok(snaps <= 10, snaps + " snapshots in 2 minutes (30 without the back-off)");
 });

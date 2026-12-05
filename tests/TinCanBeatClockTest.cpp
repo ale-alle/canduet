@@ -216,13 +216,15 @@ static void testSevenEightTriplets()
         clock.setSubdivision(3);
         clock.restart();
         auto seen = run(clock, 7 * 48000, block);   // two bars of 3.5 s
-        // 11 points per bar: 0, 1/3, ... 10/3 (< 3.5)
-        CHECK(seen.size() == 22);
-        if (seen.size() != 22) continue;
-        CHECK(seen[0].click.kind == BeatClock::Click::Bar && seen[11].click.kind == BeatClock::Click::Bar);
-        CHECK(seen[11].sample == 3 * 48000 + 24000);   // the second bar line, not on the first bar's grid
-        CHECK(seen[3].click.kind == BeatClock::Click::Beat && seen[3].click.beatInBar == 2);   // quarter 1 = eighth 3
-        CHECK(seen[1].click.kind == BeatClock::Click::Sub);
+        // QA T-103: triplets in /8 split each eighth in three: 21 clicks a bar, every eighth counted
+        CHECK(seen.size() == 42);
+        if (seen.size() != 42) continue;
+        CHECK(seen[0].click.kind == BeatClock::Click::Bar && seen[21].click.kind == BeatClock::Click::Bar);
+        CHECK(seen[21].sample == 3 * 48000 + 24000);   // the second bar line
+        for (int e = 1; e < 7; ++e)
+            CHECK(seen[(size_t) (3 * e)].click.kind == BeatClock::Click::Beat && seen[(size_t) (3 * e)].click.beatInBar == e);
+        CHECK(seen[1].click.kind == BeatClock::Click::Sub && seen[2].click.kind == BeatClock::Click::Sub);
+        CHECK(seen[3].sample == 24000);   // eighth 2 at half a second (60 bpm)
     }
 }
 
@@ -256,4 +258,12 @@ void runBeatClockTests()
     testSixEight();
     testSevenEightTriplets();
     testSixteenths();
+    // every division lands a click on every counted beat
+    for (int nv : { 4, 8, 16 })
+        for (int sub = 1; sub <= 4; ++sub) {
+            const int eff = BeatClock::effectiveSubdivision(sub, nv);
+            CHECK(eff % (nv / 4 > 0 ? nv / 4 : 1) == 0 && eff % sub == 0);
+        }
+    CHECK(BeatClock::effectiveSubdivision(3, 8) == 6 && BeatClock::effectiveSubdivision(4, 8) == 4 && BeatClock::effectiveSubdivision(1, 8) == 2);
+    CHECK(BeatClock::effectiveSubdivision(3, 4) == 3 && BeatClock::effectiveSubdivision(3, 16) == 12);
 }
