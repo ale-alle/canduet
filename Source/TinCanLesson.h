@@ -99,6 +99,7 @@ public:
     void showToast(const String & text, int timeoutMs = 5000);
 
     bool isPractice() const { return info.practice; }
+    bool isTeacher() const { return info.teacher; }
     // "tools", "metro", "tuner", "board" or "score": opened docked or in its own window, as it was last left
     void openTool(const String & id);
     void closeTool(const String & id);

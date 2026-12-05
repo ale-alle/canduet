@@ -5,8 +5,9 @@
      CanDuet lesson workspace (T-037). Shown inside the app's workspace window (WebView2, D-019).
      Open images (PDFs follow, see doc/TINCAN-WORKSPACE.md) as cards on a board, move/resize/hide
      them, and draw on them.
-     Stage 1: local only. Files never leave this computer. The model (workspace-model.js) is
-     already built for sharing with the other person (stage 2). -->
+     Stage 2 (T-103): in a lesson the board is shared. Every change goes to everyone in the lesson
+     over the app's peer channel (workspace-sync.js); a picture goes as a smaller copy (at most
+     1600 pixels). In Practice mode, or with no lesson, it stays on this computer. -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -132,6 +133,7 @@
 </div>
 <input type="file" id="fileInput" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden>
 <script src="workspace-model.js"></script>
+<script src="workspace-sync.js"></script>
 <script src="workspace-ui.js"></script>
 <script>
   // Redesign (T-089): icon groups. Hover or click a circle with a dot: its icons slide out beside it.

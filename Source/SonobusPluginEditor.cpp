@@ -1783,12 +1783,12 @@ void SonobusAudioProcessorEditor::sbChatEventReceived(SonobusAudioProcessor *com
         return;
     }
 
-    if (mesg.tags == TinCan::kScoreTag || mesg.tags == TinCan::TempoWire::Tag) {
+    if (mesg.tags == TinCan::kScoreTag || mesg.tags == TinCan::TempoWire::Tag || mesg.tags == TinCan::kBoardTag) {
         // shared score and tempo (T-080); off the message thread, queued with a cap like the keys
         bool post = false;
         {
             const ScopedLock sl(mScoreMsgLock);
-            if (mScoreMsgFrom.size() < 512) {
+            if (mScoreMsgFrom.size() < 1024) {
                 mScoreMsgFrom.add(mesg.from);
                 mScoreMsgPayload.add(mesg.message.substring(0, TinCan::kScoreMaxPayload + 64));
                 mScoreMsgTag.add(mesg.tags);
@@ -3461,8 +3461,33 @@ void SonobusAudioProcessorEditor::showAudioSetup(bool show)
 
 TinCan::WorkspaceWindow * SonobusAudioProcessorEditor::getWorkspaceWindow(bool create)
 {
+    // a board made outside a lesson isn't the lesson's: a lesson gets a new, shared one (T-103)
+    const bool shouldShare = mLessonView != nullptr && !mLessonView->isPractice();
+    if (mWorkspaceWindow && create && mWorkspaceWindow->isShared() != shouldShare && !mWorkspaceWindow->isVisible())
+        mWorkspaceWindow.reset();
     if (!mWorkspaceWindow && create) {
-        mWorkspaceWindow = std::make_unique<TinCan::WorkspaceWindow>(processor.getCurrentUsername());
+        // T-103: in a lesson the board is shared with everyone in it, through the peer channel
+        Component::SafePointer<SonobusAudioProcessorEditor> safeThis(this);
+        TinCan::WorkspaceWindow::Hooks hooks;
+        hooks.shared = mLessonView != nullptr && !mLessonView->isPractice();
+        hooks.teacher = mLessonView == nullptr || mLessonView->isTeacher();
+        hooks.sendToPeers = [safeThis](const String & payload) {
+            if (!safeThis) return;
+            auto & proc = safeThis->processor;
+            if (!proc.isConnectedToServer() || proc.getCurrentJoinedGroup().isEmpty()) return;
+            SBChatEvent ev(SBChatEvent::UserType, proc.getCurrentJoinedGroup(), safeThis->getMyLessonName(), "",
+                           TinCan::kBoardTag, payload);
+            proc.sendChatEvent(ev);
+        };
+        hooks.peerCount = [safeThis]() {
+            if (!safeThis) return 0;
+            auto & proc = safeThis->processor;
+            if (!proc.isConnectedToServer() || proc.getCurrentJoinedGroup().isEmpty()) return 0;
+            int n = 0;
+            for (int i = 0; i < proc.getNumberRemotePeers(); ++i) if (proc.getRemotePeerConnected(i)) ++n;
+            return n;
+        };
+        mWorkspaceWindow = std::make_unique<TinCan::WorkspaceWindow>(getMyLessonName(), std::move(hooks));
     }
     return mWorkspaceWindow.get();
 }
@@ -3490,6 +3515,14 @@ void SonobusAudioProcessorEditor::handleScoreMessages()
     for (int i = 0; i < from.size(); ++i) {
         if (tag[i] == TinCan::TempoWire::Tag) {
             getTempoShare().receive(from[i], payload[i]);
+        }
+        else if (tag[i] == TinCan::kBoardTag) {
+            // the shared Board (T-103)
+            if (mWorkspaceWindow) mWorkspaceWindow->receive(from[i], payload[i]);
+            else if (mLessonView && !mLessonView->isPractice() && !mBoardToldThisLesson && payload[i].contains("\"k\":\"op\"")) {
+                mBoardToldThisLesson = true;
+                mLessonView->showToast(from[i].substring(0, 80) + " " + TRANS("is using the Board. Press Board to see it."), 7000);
+            }
         }
         else if (mScoreWindow) {
             mScoreWindow->receive(from[i], payload[i]);
@@ -3588,9 +3621,12 @@ void SonobusAudioProcessorEditor::closeLessonVideo()
         mLessonView->closeTool("board");
     }
     mScoreWindow.reset();
-    // T-081: the board belongs to the lesson too (it stayed open after leaving)
+    // T-081: the board belongs to the lesson too (it stayed open after leaving). T-103: shared now,
+    // so it goes with the lesson, like the score: the next lesson (another student) starts empty
     if (mWorkspaceWindow) mWorkspaceWindow->setVisible(false);
+    mWorkspaceWindow.reset();
     mScoreToldThisLesson = false;
+    mBoardToldThisLesson = false;
     if (mTempoShare) mTempoShare->lessonEnded();
     if (mNoteShare) mNoteShare->lessonEnded();
     if (mLessonView && mLessonView->isPractice() && (processor.isRecordingToFile() || mRecordingConsent.getPhase() != TinCan::RecordingConsent::Phase::Idle)) {

@@ -628,6 +628,7 @@ function(sono_add_custom_plugin_target target_name product_name formats is_instr
         images/beat_click.wav
         workspace-page/index.html
         workspace-page/workspace-model.js
+        workspace-page/workspace-sync.js
         workspace-page/workspace-ui.js
         score-page/score.html
         score-page/score-model.js

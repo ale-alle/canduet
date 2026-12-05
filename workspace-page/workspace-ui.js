@@ -15,7 +15,8 @@
 
   const state = W.emptyState();
   const me = W.createSession(state, author, role);
-  const files = new Map();      // local file key -> { url, pages }
+  const files = new Map();      // file key -> { url, data } (data: the small copy that can be sent)
+  const filePrefix = Math.random().toString(36).slice(2, 8);   // keys unique across computers (T-103)
   const myMarks = [];           // my mark ids, newest last, for undo
   const order = [];             // card ids, front-most last (local only)
   let tool = "move";
@@ -24,23 +25,55 @@
   let fileCounter = 0;
 
   const $ = (id) => document.getElementById(id);
+  const host = window.chrome && window.chrome.webview;
+  const toHost = (msg) => { if (host) host.postMessage(JSON.stringify(msg)); };
   const board = $("board"), area = $("canvasArea"), list = $("list"), statusEl = $("status");
 
   // ---------------------------------------------------------------------------
   // operations
   // ---------------------------------------------------------------------------
 
-  // stage 2: also hand `op` to the app, which sends it to the other person
+  // stage 2 (T-103): my change goes to everyone in the lesson as well
   function send(op) {
     const why = W.validateOp(op);
     if (why) { console.warn("workspace: rejected own op", why, op); return false; }
     const changed = W.applyOp(state, op);
-    if (changed) render();
+    if (changed) {
+      render();
+      if (shared) sync.sendOp(op);
+    }
     return changed;
   }
 
   const setStatus = (text) => { statusEl.textContent = text; };
-  setStatus(role === "teacher" ? "Only you can see this workspace for now." : "Student view");
+  let shared = false, peers = 0;
+  function showSharing() {
+    setStatus(!shared ? "Only you can see this board."
+      : peers > 0 ? "Shared: everyone in the lesson sees and draws on this board."
+      : "Shared with the lesson: waiting for the others.");
+  }
+  showSharing();
+
+  // ---------------------------------------------------------------------------
+  // sharing (T-103)
+  // ---------------------------------------------------------------------------
+
+  const sync = window.CanDuetBoardSync.createSync(W, {
+    state, files,
+    post: (d) => toHost({ t: "peer", d }),
+    apply: (op) => W.applyOp(state, op),
+    merge: (snap, senderRole) => W.mergeSnapshot(state, snap, senderRole),
+    changed: () => render(),
+    gotFile: (key, data) => {
+      files.set(key, { url: data });
+      // the cards showing "on the other computer" are made again with the picture
+      for (const [id, v] of cardEls) {
+        const c = state.cards[id];
+        if (c && c.file === key) { v.el.remove(); cardEls.delete(id); }
+      }
+      render();
+    },
+  });
 
   // ---------------------------------------------------------------------------
   // files
@@ -67,10 +100,37 @@
       const url = URL.createObjectURL(f);
       const aspect = await imageAspect(url);
       if (aspect === null) { URL.revokeObjectURL(url); setStatus(`${f.name} couldn't be opened.`); continue; }
-      const key = `f${++fileCounter}`;
-      files.set(key, { url });
+      // a smaller copy that can be sent to the others (T-103); the full picture stays here
+      const data = await smallCopy(url);
+      if (shared && !data) { URL.revokeObjectURL(url); setStatus(`${f.name} is too detailed to share. Try a smaller picture.`); continue; }
+      const key = `f.${filePrefix}.${++fileCounter}`;
+      files.set(key, { url, data });
       addCard({ kind: "image", name: f.name.slice(0, W.LIMITS.name), aspect, file: key });
     }
+  }
+
+  // at most 1600 pixels on the long side, as a JPEG (PNG for small drawings), under the sync's limit
+  function smallCopy(url) {
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => {
+        const scale = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+        const cv = document.createElement("canvas");
+        cv.width = Math.max(1, Math.round(img.naturalWidth * scale));
+        cv.height = Math.max(1, Math.round(img.naturalHeight * scale));
+        const g = cv.getContext("2d");
+        g.fillStyle = "#fff"; g.fillRect(0, 0, cv.width, cv.height);   // transparent parts on white, as on paper
+        g.drawImage(img, 0, 0, cv.width, cv.height);
+        let out = null;
+        for (const q of [0.85, 0.72, 0.6, 0.45]) {
+          const d = cv.toDataURL("image/jpeg", q);
+          if (d.length <= window.CanDuetBoardSync.MAX_FILE) { out = d; break; }
+        }
+        resolve(out);
+      };
+      img.onerror = () => resolve(null);
+      img.src = url;
+    });
   }
 
   function addCard({ kind, name, aspect, file }) {
@@ -527,8 +587,7 @@
 
   // the dock icons at the end of the bar (T-089): the app says whether the board is docked; the
   // icons ask it to pop out, dock in or close
-  const host = window.chrome && window.chrome.webview;
-  const toHost = (msg) => { if (host) host.postMessage(JSON.stringify(msg)); };
+  // (host and toHost are declared near the top: the sharing uses them too)
   const DOCK_ICONS = {
     popOut: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-8 8M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>',
     dockIn: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 15h18M12 6.5v5.5M9 9.5l3 3 3-3"/></svg>',
@@ -540,7 +599,17 @@
     host.addEventListener("message", (e) => {
       let m = e.data;
       if (typeof m === "string") { try { m = JSON.parse(m); } catch (err) { return; } }
-      if (!m || m.t !== "dock") return;
+      if (!m) return;
+      // sharing (T-103): what the others did, and whether this board is shared
+      if (m.t === "peer" && typeof m.d === "string") { sync.receive(String(m.from || ""), m.d, m.role === "teacher" ? "teacher" : "student"); return; }
+      if (m.t === "lesson") {
+        const was = shared;
+        shared = !!m.shared; peers = Math.max(0, +m.peers || 0);
+        showSharing();
+        if (shared && !was) sync.hello();   // just opened in a lesson: ask the others for their board
+        return;
+      }
+      if (m.t !== "dock") return;
       const docked = !!m.docked;
       dockBtn.innerHTML = docked ? DOCK_ICONS.popOut : DOCK_ICONS.dockIn;
       dockBtn.title = docked ? "Pop out: a window of its own" : "Dock in the lesson window";
@@ -549,8 +618,11 @@
       closeBtn.hidden = !docked;   // its own window has the title bar's close
     });
     toHost({ t: "ready" });
+    // the queue goes out a few messages at a time, so a picture doesn't flood the lesson's connection
+    setInterval(() => { if (shared) sync.pump(2); }, 50);
+    setInterval(() => { if (shared && peers > 0) sync.tick(); }, 3000);
   }
 
   // for checks from the app or a test harness
-  window.canduetWorkspace = { state, addCard, setTool, digest: () => W.digest(state), apply: send, session: me };
+  window.canduetWorkspace = { state, addCard, setTool, digest: () => W.digest(state), apply: send, session: me, sync };
 })();

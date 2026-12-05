@@ -620,6 +620,7 @@ private:
     StringArray mScoreMsgFrom, mScoreMsgPayload, mScoreMsgTag;
     bool mScoreMsgPosted = false;
     bool mScoreToldThisLesson = false;         // "X is writing in the score" shown once
+    bool mBoardToldThisLesson = false;         // "X is using the Board" shown once (T-103)
     void handleScoreMessages();
     String mLessonTitle;
 
