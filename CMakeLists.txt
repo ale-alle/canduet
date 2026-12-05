@@ -386,6 +386,8 @@ function(sono_add_custom_plugin_target target_name product_name formats is_instr
         Source/SuggestNewGroupView.h
         Source/TinCanBeatClock.cpp
         Source/TinCanBeatClock.h
+        Source/TinCanTuning.cpp
+        Source/TinCanTuning.h
         Source/TinCanAudioCheck.cpp
         Source/TinCanAudioCheck.h
         Source/TinCanAudioSetup.cpp
@@ -830,6 +832,7 @@ add_executable(TinCanTests EXCLUDE_FROM_ALL
     tests/TinCanNoteWireTest.cpp
     tests/TinCanChordsTest.cpp
     tests/TinCanScoreCoreTest.cpp
+    tests/TinCanTuningTest.cpp
     Source/TinCanPacketCipher.cpp
     Source/TinCanNotes.cpp
     Source/TinCanInstruments.cpp
@@ -840,6 +843,7 @@ add_executable(TinCanTests EXCLUDE_FROM_ALL
     Source/TinCanLessonRules.cpp
     Source/TinCanChords.cpp
     Source/TinCanScoreCore.cpp
+    Source/TinCanTuning.cpp
     deps/monocypher/monocypher.c)
 
 # Tin Can audio tests (JUCE, console): cmake --build build --target TinCanAudioTests --config Release

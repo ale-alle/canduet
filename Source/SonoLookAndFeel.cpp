@@ -419,34 +419,16 @@ void SonoLookAndFeel::drawTabButton (TabBarButton& button, Graphics& g, bool isM
     // DBG("Sono draw tab button");
     
     
-    if (button.getToggleState() && bkg != Colours::black)
-    {
-        //g.setColour (bkg);
-        g.setColour (selcol);
-    }
-    else
-    {
-        
-        Point<int> p1, p2;
-        
-        switch (o)
-        {
-            case TabbedButtonBar::TabsAtBottom:   p1 = activeArea.getBottomLeft(); p2 = activeArea.getTopLeft();    break;
-            case TabbedButtonBar::TabsAtTop:      p1 = activeArea.getTopLeft();    p2 = activeArea.getBottomLeft(); break;
-            case TabbedButtonBar::TabsAtRight:    p1 = activeArea.getTopRight();   p2 = activeArea.getTopLeft();    break;
-            case TabbedButtonBar::TabsAtLeft:     p1 = activeArea.getTopLeft();    p2 = activeArea.getTopRight();   break;
-            default:                              jassertfalse; break;
-        }
+    ignoreUnused(selcol, bkg, o);
+    // T-103 (owner 2026-12-05): the open tab red, the others a lighter blue, as in the Score
+    const bool front = button.isFrontTab() || button.getToggleState();
+    g.setColour (front ? TinCanTheme::stringStrong : (isMouseOver || isMouseDown) ? TinCanTheme::tabHover : TinCanTheme::tab);
 
-        g.setColour(isMouseDown ? bkg.brighter(0.1) : bkg);
+    Rectangle<int> p (activeArea.reduced(2));
 
-        //g.setGradientFill (ColourGradient (bkg.darker (0.1f), (float) p1.x, (float) p1.y,
-        //                                   bkg.darker (0.5f),   (float) p2.x, (float) p2.y, false));
-    }
-
-    Rectangle<int> p (activeArea.reduced(1));
-
-    g.fillRect (p);
+    g.fillRoundedRectangle (p.toFloat(), 6.0f);
+    g.setColour (front ? TinCanTheme::stringStrong.brighter(0.25f) : TinCanTheme::tabLine);
+    g.drawRoundedRectangle (p.toFloat().reduced(0.5f), 6.0f, 1.0f);
 
     //g.fillRect (activeArea);
    
@@ -464,20 +446,7 @@ void SonoLookAndFeel::drawTabButton (TabBarButton& button, Graphics& g, bool isM
 
     const float alpha = button.isEnabled() ? ((isMouseOver || isMouseDown) ? 1.0f : 0.8f) : 0.3f;
     
-    Colour col (bkg.contrasting().withMultipliedAlpha (alpha));
-    
-    if (TabbedButtonBar* bar = button.findParentComponentOfClass<TabbedButtonBar>())
-    {
-        TabbedButtonBar::ColourIds colID = button.isFrontTab() ? TabbedButtonBar::frontTextColourId
-        : TabbedButtonBar::tabTextColourId;
-        
-        if (button.isColourSpecified (colID))
-            col = button.findColour (colID);
-        else if (bar->isColourSpecified (colID))
-            col = bar->findColour (colID);
-        else if (isColourSpecified (colID))
-            col = findColour (colID);
-    }
+    Colour col ((front ? Colours::white : TinCanTheme::tabText).withMultipliedAlpha (alpha));
     
     const Rectangle<float> area (button.getTextArea().reduced(1).toFloat());
     

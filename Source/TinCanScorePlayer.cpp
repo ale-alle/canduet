@@ -226,7 +226,7 @@ void ScorePlayer::renderTo(float * L, float * R, int from, int count)
 }
 
 void ScorePlayer::process(AudioBuffer<float> & out, int numChannels, int numSamples, double tempo,
-                          bool metronomeRunning, double metronomeBeat, double countInRemaining, int beatsPerBar)
+                          bool metronomeRunning, double metronomeBeat, double countInRemaining, double beatsPerBar)
 {
     litCount = 0;
     const SpinLock::ScopedTryLockType sl(lock);

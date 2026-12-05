@@ -349,6 +349,9 @@ void ScoreWindow::play(const var & m)
         if (bpb >= 1 && bpb <= 12) {
             if (auto * p = processor.getValueTreeState().getParameter(SonobusAudioProcessor::paramMetBeatsPerBar))
                 p->setValueNotifyingHost(p->convertTo0to1((float) bpb));
+            // the score's bars are whole quarter notes: the metronome counts quarters too (T-103)
+            if (auto * p = processor.getValueTreeState().getParameter(SonobusAudioProcessor::paramMetNoteValue))
+                p->setValueNotifyingHost(p->convertTo0to1(0.0f));
         }
         if (!isMetronomeOn()) {
             setMetronomeOn(true);
@@ -384,7 +387,10 @@ void ScoreWindow::record(const var & m)
     if (auto * v = processor.getValueTreeState().getRawParameterValue(SonobusAudioProcessor::paramMetCountIn))
         if (savedCountIn < 0) savedCountIn = roundToInt(v->load());
     setIntParam(SonobusAudioProcessor::paramMetCountIn, bars);
-    if (bpb >= 1 && bpb <= 12) setIntParam(SonobusAudioProcessor::paramMetBeatsPerBar, bpb);
+    if (bpb >= 1 && bpb <= 12) {
+        setIntParam(SonobusAudioProcessor::paramMetBeatsPerBar, bpb);
+        setIntParam(SonobusAudioProcessor::paramMetNoteValue, 0);   // quarter notes (T-103)
+    }
 
     // the count-in only plays when the metronome starts, so a running one is stopped first
     const bool wasOn = isMetronomeOn();

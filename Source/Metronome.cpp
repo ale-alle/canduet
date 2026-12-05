@@ -62,6 +62,7 @@ void Metronome::processMix (int nframes, float * inOutDataL, float * inOutDataR,
     mClock.setSampleRate(sampleRate);
     mClock.setTempo(mTempo);
     mClock.setBeatsPerBar(mBeatsPerBar);
+    mClock.setNoteValue(mNoteValue);
     mClock.setSubdivision(mSubdivision);
     if (!relativeTime) {
         // following the host or file playback position
@@ -122,6 +123,7 @@ void Metronome::processMix (int nframes, float * inOutDataL, float * inOutDataR,
 void Metronome::resetRelativeStart(double startBeatPos)
 {
     mClock.setBeatsPerBar(mBeatsPerBar);
+    mClock.setNoteValue(mNoteValue);
     mClock.setCountInBars(startBeatPos == 0.0 ? mCountInBars : 0);
     mClock.restart();
     if (startBeatPos != 0.0) {
@@ -134,6 +136,7 @@ void Metronome::resetRelativeStart(double startBeatPos)
 void Metronome::startAt(double beatPos)
 {
     mClock.setBeatsPerBar(mBeatsPerBar);
+    mClock.setNoteValue(mNoteValue);
     mClock.setCountInBars(0);
     mClock.restart();
     mClock.setPosition(beatPos > 0.0 ? beatPos : 0.0);
@@ -145,7 +148,7 @@ void Metronome::setRemainRatios(double barRemain, double beatRemain)
 {
     // kept for compatibility: place the clock at the matching point of the current bar
     ignoreUnused(beatRemain);
-    mClock.setPosition((1.0 - barRemain) * mBeatsPerBar);
+    mClock.setPosition((1.0 - barRemain) * getBarLength());
 }
 
 

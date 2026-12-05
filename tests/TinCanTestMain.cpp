@@ -16,6 +16,7 @@ void runLessonRulesTests();
 void runNoteWireTests();
 void runChordsTests();
 void runScoreCoreTests();
+void runTuningTests();
 
 int main()
 {
@@ -30,6 +31,7 @@ int main()
     runNoteWireTests();
     runChordsTests();
     runScoreCoreTests();
+    runTuningTests();
 
     if (failures == 0) {
         std::printf("TinCanTests: all checks passed\n");

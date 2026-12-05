@@ -36,10 +36,12 @@
   /* sections of always-visible controls (owner 2026-11-26) */
   /* tabs (T-098): the tab row with the status and the dock icons, then the open tab's controls */
   #tabs { order: 0; display: flex; gap: 2px; align-self: center; }
-  .tab { height: 30px; padding: 0 14px; border-radius: 15px; border: 1px solid transparent; background: transparent; color: var(--muted);
+  /* T-103 (owner 2026-12-05): tabs you can open in a lighter blue, the open one red (TinCanTheme tab colours) */
+  #tabs { gap: 6px; }
+  .tab { height: 30px; padding: 0 14px; border-radius: 15px; border: 1px solid #42598f; background: #26375f; color: #dce4f5;
          font: 600 12px/1 "Segoe UI", system-ui, sans-serif; letter-spacing: .03em; cursor: pointer; white-space: nowrap; }
-  .tab:hover { color: var(--text); background: rgba(255,255,255,.05); }
-  .tab[aria-selected="true"] { color: #fff; background: rgba(229,72,77,.22); border-color: rgba(229,72,77,.6); }
+  .tab:hover { color: #fff; background: #304677; border-color: #5a74b0; }
+  .tab[aria-selected="true"] { color: #fff; background: #d7263d; border-color: #ff4f62; }
   #status { order: 1; }
   .dockend { order: 1; }
   .sec { order: 2; flex: 1 0 100%; display: flex; flex-direction: column; gap: 3px; max-width: 100%; padding: 2px 0 0; }

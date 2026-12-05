@@ -70,7 +70,7 @@ private:
 
 // Where score beat 0 falls on the metronome's beat count (its position counts the count-in from 0):
 // straight after the count-in if one is running, otherwise at the next bar line.
-double scoreStartOnMetronome(double metronomeBeat, double countInRemaining, int beatsPerBar);
+double scoreStartOnMetronome(double metronomeBeat, double countInRemaining, double barLength);   // in quarter notes (T-103: 6/8 is 3)
 
 // T-098: the metronome switched on while the score plays on its own clock joins at the score's next
 // bar line. True when that bar line falls in the block of score beats [b0, b1).

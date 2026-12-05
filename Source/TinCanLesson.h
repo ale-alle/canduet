@@ -118,6 +118,10 @@ private:
     // owner 2026-11-25: the mixer in a window of its own (a second copy of the page, mixer only), or back in the page
     void setMixerOut(bool out);
     void showMixerWindow(bool show);
+    // T-103 (owner 2026-12-05): the chat docked in the page or in a window of its own, the same way
+    void setChatOut(bool out);
+    void showChatWindow(bool show);
+    void sendChatHistory();
 
     LessonView(SonobusAudioProcessor & processor, std::unique_ptr<VideoTilesView> page, const LessonInfo & info, Hooks hooks);
 
@@ -157,6 +161,10 @@ private:
     std::unique_ptr<DockFrame> sideFrame;         // the right dock
     std::map<String, std::unique_ptr<DockableWindow>> ownWindows;  // Tools, Metronome, Tuner (closing one stops what it runs)
     std::unique_ptr<MixerWindow> mixerWindow;     // the mixer popped out (made when first shown)
+    std::unique_ptr<MixerWindow> chatWindow;      // the chat popped out (T-103), a copy of the page too
+    bool chatOut = false;
+    String chatWindowState;
+    Array<var> chatLog;                           // this lesson's messages, for a chat window opened later
     bool mixerOut = false;                        // the mixer opens in its own window
     bool asking = false;                          // the page shows "are you sure": the dock steps aside
     String mixerWindowState;

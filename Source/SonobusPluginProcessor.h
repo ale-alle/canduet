@@ -304,6 +304,7 @@ public:
     static String paramMetBeatsPerBar;
     static String paramMetSubdivision;
     static String paramMetCountIn;
+    static String paramMetNoteValue;   // T-103: the time signature's lower number, choice 0..2 = 4, 8, 16
     static String paramInputReverbLevel;
     static String paramInputReverbSize;
     static String paramInputReverbDamping;
@@ -343,13 +344,14 @@ public:
     void setNoteTapEnabled(bool enabled) { mNoteTapEnabled = enabled; }
     bool popNoteEvent(TinCan::NoteEvent & ev) { return mNoteQueue.pop(ev); }
 
-    // tuner (T-036): while a channel is set (>= 0), that input is copied into a ring for the
-    // tuner thread, before input gain and effects. Not sent anywhere.
-    void setTunerChannel(int channel) {
-        if (mTunerChannel < 0 && channel >= 0) mTunerRing.reset();  // nothing writes while off
-        mTunerChannel = channel;
+    // tuner (T-036): while it listens, every input is mixed into a ring for the tuner thread, before
+    // input gain and effects. Not sent anywhere. T-103 (owner 2026-12-05): all inputs at once, no
+    // input to choose: whatever you play into any input is tuned.
+    void setTunerListening(bool listen) {
+        if (mTunerChannel < 0 && listen) mTunerRing.reset();  // nothing writes while off
+        mTunerChannel = listen ? 0 : -1;
     }
-    int getTunerChannel() const { return mTunerChannel; }
+    bool isTunerListening() const { return mTunerChannel >= 0; }
     bool readTunerSamples(float * dest, int n) const { return mTunerRing.readLatest(dest, n); }
 
     // metronome position for the beat indicator (T-036), any thread
@@ -1110,6 +1112,7 @@ private:
     Atomic<int>   mMetBeatsPerBar  { 1 };   // 1 = no accent, as SonoBus always did
     Atomic<int>   mMetSubdivision  { 1 };
     Atomic<int>   mMetCountIn  { 0 };
+    Atomic<int>   mMetNoteValue  { 4 };   // 4, 8 or 16
     Atomic<bool>   mSendPlaybackAudio  { false };
     Atomic<bool>   mSendSoundboardAudio  { false };
     Atomic<bool>   mHearLatencyTest  { false };

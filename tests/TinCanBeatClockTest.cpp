@@ -160,6 +160,91 @@ static void testTempoChangeAndLimits()
     CHECK(clock.getSubdivision() == 8);
 }
 
+// T-103: 6/8 at 60 quarter bpm: six eighths a bar (three quarters), an eighth every half second
+static void testSixEight()
+{
+    BeatClock clock;
+    clock.setSampleRate(48000);
+    clock.setTempo(60);
+    clock.setBeatsPerBar(6);
+    clock.setNoteValue(8);
+    clock.setSubdivision(1);   // too coarse for eighths: clicks every eighth anyway
+    CHECK(clock.getEffectiveSubdivision() == 2);
+    CHECK(clock.getBarLength() == 3.0);
+    clock.restart();
+    auto seen = run(clock, 6 * 48000, 333);   // two bars
+    CHECK(seen.size() == 12);
+    if (seen.size() != 12) return;
+    for (int i = 0; i < 12; ++i) {
+        CHECK(seen[(size_t) i].sample == (int64_t) i * 24000);
+        CHECK(seen[(size_t) i].click.beatInBar == i % 6);
+        CHECK(seen[(size_t) i].click.kind == (i % 6 == 0 ? BeatClock::Click::Bar : BeatClock::Click::Beat));
+    }
+    // twice as fast as 6/4 at the same tempo
+    BeatClock four;
+    four.setSampleRate(48000); four.setTempo(60); four.setBeatsPerBar(6); four.restart();
+    CHECK(run(four, 6 * 48000, 333).size() == 6);
+
+    // sixteenths in 6/8: Beat, Sub, Beat, Sub ...
+    clock.setSubdivision(4);
+    clock.restart();
+    auto sixteenths = run(clock, 3 * 48000, 512);
+    CHECK(sixteenths.size() == 12);
+    if (sixteenths.size() == 12) {
+        CHECK(sixteenths[1].click.kind == BeatClock::Click::Sub && sixteenths[2].click.kind == BeatClock::Click::Beat);
+        CHECK(sixteenths[2].click.beatInBar == 1 && sixteenths[3].click.beatInBar == 1);
+    }
+
+    // a one-bar count-in in 6/8 is three quarters
+    clock.setSubdivision(2);
+    clock.setCountInBars(1);
+    clock.restart();
+    CHECK(clock.getCountInRemaining() == 3.0);
+    auto counted = run(clock, 6 * 48000, 256);
+    CHECK(counted.size() == 12 && counted[5].click.countIn && !counted[6].click.countIn && counted[6].click.kind == BeatClock::Click::Bar);
+}
+
+// 7/8 with triplets: 3.5 quarters a bar, the triplet grid starts again on every bar line
+static void testSevenEightTriplets()
+{
+    for (int block : { 1, 64, 4096 }) {
+        BeatClock clock;
+        clock.setSampleRate(48000);
+        clock.setTempo(60);
+        clock.setBeatsPerBar(7);
+        clock.setNoteValue(8);
+        clock.setSubdivision(3);
+        clock.restart();
+        auto seen = run(clock, 7 * 48000, block);   // two bars of 3.5 s
+        // 11 points per bar: 0, 1/3, ... 10/3 (< 3.5)
+        CHECK(seen.size() == 22);
+        if (seen.size() != 22) continue;
+        CHECK(seen[0].click.kind == BeatClock::Click::Bar && seen[11].click.kind == BeatClock::Click::Bar);
+        CHECK(seen[11].sample == 3 * 48000 + 24000);   // the second bar line, not on the first bar's grid
+        CHECK(seen[3].click.kind == BeatClock::Click::Beat && seen[3].click.beatInBar == 2);   // quarter 1 = eighth 3
+        CHECK(seen[1].click.kind == BeatClock::Click::Sub);
+    }
+}
+
+// x/16: a sixteenth per counted beat
+static void testSixteenths()
+{
+    BeatClock clock;
+    clock.setSampleRate(48000);
+    clock.setTempo(60);
+    clock.setBeatsPerBar(5);
+    clock.setNoteValue(16);
+    clock.setSubdivision(2);
+    CHECK(clock.getEffectiveSubdivision() == 4);
+    CHECK(clock.getBarLength() == 1.25);
+    clock.restart();
+    auto seen = run(clock, 48000 * 5 / 2, 100);   // two bars
+    CHECK(seen.size() == 10);
+    if (seen.size() == 10) CHECK(seen[5].click.kind == BeatClock::Click::Bar && seen[5].sample == 60000);
+    clock.setNoteValue(3);
+    CHECK(clock.getNoteValue() == 4);
+}
+
 void runBeatClockTests()
 {
     testBasicBeats();
@@ -168,4 +253,7 @@ void runBeatClockTests()
     testNoDriftOverAnHour();
     testBlockSizesAgree();
     testTempoChangeAndLimits();
+    testSixEight();
+    testSevenEightTriplets();
+    testSixteenths();
 }

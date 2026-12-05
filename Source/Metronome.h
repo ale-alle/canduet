@@ -35,7 +35,11 @@ namespace SonoAudio
 
         // Tin Can (T-036): clicks between beats (1 = none) and count-in bars played with the
         // accent sound when the metronome starts on its own (not when following a host or file)
-        void setSubdivision(int num) { mSubdivision = num; }
+        void setSubdivision(int num) { mSubdivision = num; }   // clicks per quarter note (T-103)
+        // T-103: the note a counted beat is (4, 8 or 16); positions and tempo stay in quarter notes
+        void setNoteValue(int n) { mNoteValue = (n == 8 || n == 16) ? n : 4; }
+        int getNoteValue() const { return mNoteValue; }
+        double getBarLength() const { return mBeatsPerBar * 4.0 / mNoteValue; }
         int getSubdivision() const { return mSubdivision; }
         void setCountInBars(int bars) { mCountInBars = bars; }
         int getCountInBars() const { return mCountInBars; }
@@ -72,6 +76,7 @@ namespace SonoAudio
         double mTempo;
         int  mBeatsPerBar;
         int  mSubdivision = 1;
+        int  mNoteValue = 4;
         int  mCountInBars = 0;
         float mGain;
         volatile float mPendingGain;

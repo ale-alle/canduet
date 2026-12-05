@@ -28,4 +28,10 @@ namespace TinCanTheme
     inline const juce::Colour string       { 0xffe5484d }; // accents; not behind white text (--color-string)
     inline const juce::Colour stringLight  { 0xffff6b70 }; // red text and marks on night (--color-string-light)
     inline const juce::Colour stringStrong { 0xffd7263d }; // filled "on" buttons with white text (--color-string-strong)
+
+    // tabs (T-103, owner 2026-12-05): a lighter blue for the tabs you can open, red for the open one
+    inline const juce::Colour tab          { 0xff26375f }; // an available tab
+    inline const juce::Colour tabHover     { 0xff304677 }; // under the mouse
+    inline const juce::Colour tabLine      { 0xff42598f }; // its edge
+    inline const juce::Colour tabText      { 0xffdce4f5 };
 }

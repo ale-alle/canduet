@@ -153,6 +153,24 @@ body.nomirror .tile.self video.cam { transform: none; }
 .tbtn:disabled { opacity: .5; cursor: default; }
 .tbtn svg.ic { width: 16px; height: 16px; }
 
+/* T-103 (owner 2026-12-05): a preview of my shared screen or second camera, in my tile's corner */
+.mysharing { position: absolute; left: 12px; top: 12px; width: 42%; max-width: 320px; z-index: 2; border-radius: 10px; overflow: hidden;
+  border: 2px solid var(--string); background: #000; box-shadow: 0 8px 20px rgba(0, 0, 0, .45); }
+.mysharing video { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: contain; background: #000; }
+.mysharing span { position: absolute; left: 6px; bottom: 6px; padding: 2px 8px; border-radius: 999px; background: var(--veil); font-size: 11.5px; font-weight: 600; }
+/* T-103: one person pinned: their tile takes the whole people area, mine small in the corner */
+body[data-pinned] .others > .tile:not(.pinned), body[data-pinned] #wait { display: none !important; }
+body[data-pinned] .others { grid-template-columns: minmax(0, 1fr) !important; grid-template-rows: minmax(0, 1fr) !important; }
+body[data-pinned] .people { gap: 12px; }
+body[data-pinned] .mine { flex: 0 0 min(22%, 260px); }
+body[data-pinned] .pstring, body[data-pinned] .sknot { display: none !important; }
+.tile.pinned .unpinb { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); z-index: 3; }
+.tile.pinned .pan { top: 54px; }
+.tbtn[aria-pressed=true] { background: var(--string-strong); border-color: #ff4f62; }
+/* popped out in the page (full screen): the tile alone over everything; Esc comes back */
+.tile:fullscreen { background: #000; border-radius: 0; }
+.tile:fullscreen .face { border-radius: 0; border: 0; }
+
 /* back of a tile: that person's sound, in plain words */
 .back header { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
 .back header h3 { font: 700 18px/1.2 var(--font-display); flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -221,6 +239,15 @@ body[data-right=chat] .dock-r.chat { display: flex; }
 .chatin { display: flex; gap: 8px; padding: 10px; border-top: 1px solid var(--line); }
 .chatin input { flex: 1; min-width: 0; background: var(--night); border: 1px solid var(--line-strong); border-radius: 10px; padding: 8px 10px; }
 .empty { color: var(--subtle); font-size: 13px; text-align: center; margin: auto 0; }
+.dhead .ib[data-tip]:hover::before, .dhead .ib[data-tip]:focus-visible::before { bottom: auto; top: calc(100% + 8px); left: auto; right: 0; transform: none; }
+/* T-103 (owner 2026-12-05): an unread message is hard to miss: a bigger count and a pulsing ring */
+#chatBtn .badge { top: -6px; right: -6px; min-width: 20px; height: 20px; border-radius: 10px; font-size: 11.5px; box-shadow: 0 0 0 2px var(--surface); }
+#chatBtn.unread { background: var(--string-strong); border-color: #ff4f62; color: #fff; animation: chatping 1.6s ease-out infinite; }
+@keyframes chatping { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--string-light) 70%, transparent); } 70%, 100% { box-shadow: 0 0 0 12px transparent; } }
+/* the chat in a window of its own: this copy of the page shows the chat only */
+body.chat-only .people, body.chat-only #sideHole, body.chat-only #dockHole, body.chat-only .bar { display: none !important; }
+body.chat-only .l-main { padding: 0; }
+body.chat-only .dock-r.chat { display: flex; flex: 1; width: auto; border: 0; border-radius: 0; }
 
 /* the native Tools panel sits exactly here */
 #dockHole { flex: none; height: 0; margin: 0 12px; }
@@ -229,9 +256,9 @@ body.tools-on #dockHole { height: var(--dockh, 260px); margin-top: 12px; border-
 body.tools-on { --dockb: calc(var(--dockh, 260px) + 12px); }
 /* Metronome or Tuner docked (owner 2026-11-25): a smaller panel in the bottom-left corner, where the
    mixer opens; with the mixer open it moves right of it, as Tools does */
-body.mini-on #dockHole { height: 200px; width: min(1100px, calc(100vw - 48px)); }   /* T-099: the Metronome's full bar */
-body.mini-on.mix-on #dockHole { width: min(1100px, calc(100vw - 48px - var(--mixw, 0px))); }
-body.mini-on { --dockb: 212px; }
+/* T-103: the size the docked tool is comfortable at, from the app (Metronome 1080 x 190, Tuner 900 x 250) */
+body.mini-on #dockHole { height: var(--minih, 200px); width: min(var(--miniw, 1100px), calc(100vw - 48px)); }
+body.mini-on { --dockb: calc(var(--minih, 200px) + 12px); }
 /* With Tools open the people get less room: each video shrinks to its camera's own shape and fits
    above, the whole picture, never cropped (--ar is the camera's width/height, set when it starts) */
 body.tools-on .people .tile.fit { aspect-ratio: auto !important; max-height: none !important; flex: none; justify-self: center; align-self: center; margin: auto; }
@@ -329,19 +356,19 @@ body:not([data-rec=recording]) .rec-only { display: none; }
    moves right to make room (the page can't draw over it) instead of pushing the mixer up */
 #pop-mixer { left: 12px; bottom: calc(100% + 10px); max-height: calc(100vh - 120px); }
 #dockHole { transition: margin-left .3s cubic-bezier(.2,.8,.2,1); }
-body.mix-on.tools-on #dockHole { margin-left: calc(24px + var(--mixw, 0px)); }
+body.mix-on.tools-on #dockHole { margin-left: calc(24px + var(--mixw, 0px)); width: var(--toolw, auto); flex: none; }
 /* Metronome or Tuner docked (owner 2026-11-26): centred at the bottom; at the left when Score, Board or
    Homework is docked at the right; right of the mixer while it's open */
 body.mini-on #dockHole { margin-left: auto; margin-right: auto; }
 body.mini-on.side-on #dockHole { margin-left: 12px; margin-right: 0; }
-body.mini-on.mix-on #dockHole { margin-left: calc(24px + var(--mixw, 0px)); margin-right: 0; }
+body.mini-on.mix-on #dockHole { margin-left: calc(24px + var(--mixw, 0px)); margin-right: 0; width: var(--toolw, auto); }
 /* a button and its options arrow in one box */
 .split { display: flex; align-items: center; gap: 0; padding: 2px 2px 2px 2px; border-radius: 999px; border: 1px solid var(--line-strong); background: color-mix(in srgb, var(--string) 8%, transparent); flex: none; }
 .split .ib { margin: 0; }
 .sarrow { position: relative; width: 22px; height: 40px; padding: 0 4px 0 2px; border: 0; border-radius: 0 999px 999px 0; background: transparent; color: var(--string-light); display: grid; place-items: center; }
 .sarrow svg.ic { width: 16px; height: 16px; }
 .sarrow:hover { color: #fff; background: color-mix(in srgb, var(--string) 25%, transparent); }
-.sarrow[aria-pressed=true] { color: #fff; background: var(--string-strong); }
+.sarrow[aria-pressed=true], .sarrow[aria-expanded=true] { color: #fff; background: var(--string-strong); }
 .sarrow[data-tip]:hover::before { content: attr(data-tip); position: absolute; bottom: calc(100% + 10px); left: 50%; transform: translateX(-50%);
   background: var(--text); color: var(--night); padding: 4px 9px; border-radius: 7px; font-size: 11.5px; font-weight: 600; white-space: nowrap; z-index: 20; pointer-events: none; }
 body.tools-on .sarrow[data-tip]:hover::before { bottom: calc(100% + 18px + var(--dockb)); }
@@ -548,6 +575,8 @@ html.app-tips .ib[data-tip]:hover::before, html.app-tips .sarrow[data-tip]:hover
         <div class="flipper"><div class="face front">
           <div class="avatar"><span id="selfInit">?</span></div>
           <video class="cam" autoplay playsinline muted hidden aria-label="Your camera"></video>
+          <!-- T-103 (owner 2026-12-05): what I'm sharing, so I can see it too -->
+          <div class="mysharing" id="myShare" hidden><video autoplay playsinline muted aria-label="What you're sharing"></video><span id="myShareT">Your screen</span></div>
           <div class="label"><span class="nm">You</span><span class="meter"><i data-meter="me"></i></span><span class="off" id="selfOff" hidden>Muted</span></div>
           <div class="tbtns ctl"><button class="tbtn" type="button" data-pop="mixer" data-anchor="mixBtn" data-tip="Open the mixer: your inputs, levels and what you hear"><i data-i="mixer"></i>My sound</button></div>
         </div></div>
@@ -558,7 +587,7 @@ html.app-tips .ib[data-tip]:hover::before, html.app-tips .sarrow[data-tip]:hover
   <div id="sideHole" aria-hidden="true"></div>
 
   <aside class="dock-r chat" aria-label="Chat">
-    <div class="dhead"><h3 class="hic" title="Chat"><i data-i="chat"></i><span class="sr">Chat</span></h3><button class="xbtn" type="button" data-act="chat" aria-label="Close chat"><i data-i="x"></i></button></div>
+    <div class="dhead"><h3 class="hic" title="Chat"><i data-i="chat"></i><span class="sr">Chat</span></h3><button class="ib sm" type="button" id="chatPop" data-tip="Pop out: the chat in a window of its own"><span class="disc"><i data-i="popOut"></i></span></button><button class="xbtn" type="button" id="chatClose" data-act="chat" aria-label="Close chat"><i data-i="x"></i></button></div>
     <div class="dbody" id="chatList" aria-live="polite"><p class="empty" id="chatEmpty">Messages you send here go to everyone in the lesson.</p></div>
     <form class="chatin" id="chatForm"><input id="chatIn" type="text" maxlength="2000" placeholder="Write a message" aria-label="Message" autocomplete="off"><button class="ib sm on" type="submit" data-tip="Send" aria-label="Send"><span class="disc"><i data-i="send"></i></span></button></form>
   </aside>
@@ -573,13 +602,12 @@ html.app-tips .ib[data-tip]:hover::before, html.app-tips .sarrow[data-tip]:hover
     <div class="cluster" aria-label="Me">
       <button class="ib" type="button" id="micBtn" data-tip="Mute my microphone (M)" aria-pressed="false"><span class="disc"><i data-i="mic"></i></span><span class="lbl">Mute</span></button>
       <button class="ib" type="button" id="outBtn" data-tip="Mute what I hear (O)" aria-pressed="false"><span class="disc"><i data-i="volume"></i></span><span class="lbl">Output</span></button>
-      <div class="grp" id="camGrp">
-        <button class="ib cur" type="button" id="camBtn" data-tip="Turn my camera off (V)" aria-pressed="false"><span class="disc"><i data-i="video"></i></span><span class="lbl">Camera</span></button>
-        <div class="opts">
-          <button class="ib sm" type="button" id="camOpts" data-pop="cam" data-anchor="camBtn" data-tip="Choose a camera, mirror my picture" aria-expanded="false"><span class="disc"><i data-i="settings"></i></span><span class="lbl">Camera options</span></button>
-          <button class="ib sm" type="button" id="shareBtn" data-pop="share" data-tip="Share a screen or a second camera" aria-expanded="false"><span class="disc"><i data-i="share"></i></span><span class="lbl">Share</span></button>
-        </div>
+      <!-- owner 2026-12-05 (T-103): the camera like the Metronome, its options on an arrow; Share always shown -->
+      <div class="split" id="camSplit">
+        <button class="ib" type="button" id="camBtn" data-tip="Turn my camera off (V)" aria-pressed="false"><span class="disc"><i data-i="video"></i></span><span class="lbl">Camera</span></button>
+        <button class="sarrow" type="button" id="camOpts" data-pop="cam" data-anchor="camBtn" data-tip="Camera options: choose a camera, mirror my picture" aria-label="Camera options: choose a camera, mirror my picture" aria-expanded="false"><i data-i="down"></i></button>
       </div>
+      <button class="ib" type="button" id="shareBtn" data-pop="share" data-tip="Share my screen or a second camera" aria-expanded="false"><span class="disc"><i data-i="share"></i></span><span class="lbl">Share</span></button>
       <button class="ib" type="button" id="mixBtn" data-pop="mixer" data-tip="Mixer: inputs, microphone level, monitoring, output (X)" aria-expanded="false"><span class="disc"><i data-i="mixer"></i></span><span class="lbl">Mixer</span></button>
     </div>
   </div>
@@ -672,6 +700,8 @@ html.app-tips .ib[data-tip]:hover::before, html.app-tips .sarrow[data-tip]:hover
   const practice = params.get("practice") === "1";
   const mixerOnly = params.get("mixer") === "1";   // the mixer's own window (owner 2026-11-25)
   if (mixerOnly) body.classList.add("mixer-only");
+  const chatOnly = params.get("chatwin") === "1";  // the chat's own window (T-103)
+  if (chatOnly) body.classList.add("chat-only");
   if (practice) {
     body.dataset.mode = "practice";
     $("#leaveBtn").dataset.tip = "End practice";
@@ -722,6 +752,7 @@ html.app-tips .ib[data-tip]:hover::before, html.app-tips .sarrow[data-tip]:hover
     send: '<path d="M4 12 20 4l-4 16-4-6z"/><path d="M12 14 20 4"/>',
     sliders: '<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>',
     down: '<path d="m6 9 6 6 6-6"/>',
+    pin: '<path d="M12 17v5M9 3h6l-1 6 4 4H6l4-4-1-6Z"/>',
     folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
     metronome: '<path d="M9.5 3h5l4.5 18H5L9.5 3Z"/><path d="M7 15h10M12 15l5-9"/>',
     tuner: '<path d="M9 2v8a3 3 0 0 0 6 0V2M12 13v9"/><path d="M5 7.5a7 7 0 0 0 0 5M19 7.5a7 7 0 0 1 0 5" opacity=".6"/>',
@@ -811,7 +842,8 @@ html.app-tips .ib[data-tip]:hover::before, html.app-tips .sarrow[data-tip]:hover
           <div class="pan ctl"><span>L</span><input type="range" min="-1" max="1" step="0.01" value="0"><span>R</span></div>
           <div class="vol ctl"><i data-i="volume"></i><input type="range" min="0" max="1" step="0.001"><output></output></div>
           <div class="label"><span class="nm"></span><span class="meter"><i></i></span><span class="off" hidden>Muted</span></div>
-          <div class="tbtns ctl"><button class="tbtn flipb" type="button"><i data-i="flip"></i>Audio options</button></div>
+          <div class="tbtns ctl"><button class="tbtn pinb" type="button" aria-pressed="false"><i data-i="pin"></i><span>Pin</span></button><button class="tbtn popb" type="button"><i data-i="popOut"></i>Pop out</button><button class="tbtn flipb" type="button"><i data-i="flip"></i>Audio options</button></div>
+          <button class="tbtn unpinb" type="button" hidden><i data-i="x"></i>Back to everyone</button>
         </div>
         <div class="face back">
           <header><h3></h3><button class="tbtn flipb" type="button"><i data-i="video"></i>Back to video</button></header>
@@ -883,6 +915,10 @@ html.app-tips .ib[data-tip]:hover::before, html.app-tips .sarrow[data-tip]:hover
       el.addEventListener("pointerup", () => t.classList.remove("dragging"));
     }
     $$(".flipb", t).forEach((b) => b.addEventListener("click", () => flip(state.flipped === tile.name ? "" : tile.name)));
+    // T-103: pin this person (their tile takes the whole area), or pop their picture out
+    $(".pinb", t).addEventListener("click", () => setPinned(state.pinned === tile.key ? "" : tile.key));
+    $(".unpinb", t).addEventListener("click", () => setPinned(""));
+    $(".popb", t).addEventListener("click", () => popOut(tile));
     t.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target === t && tile.isAudio) flip(state.flipped === tile.name ? "" : tile.name); });
     tile.bmute.addEventListener("click", () => { busy(); const v = tile.bmute.getAttribute("aria-pressed") !== "true"; tile.bmute.setAttribute("aria-pressed", v); send({ t: "peer", id: tile.name, k: "mute", v }); });
     tile.bsolo.addEventListener("click", () => { busy(); const v = tile.bsolo.getAttribute("aria-pressed") !== "true"; tile.bsolo.setAttribute("aria-pressed", v); send({ t: "peer", id: tile.name, k: "solo", v }); });
@@ -921,6 +957,54 @@ html.app-tips .ib[data-tip]:hover::before, html.app-tips .sarrow[data-tip]:hover
     requestAnimationFrame(drawString);
   }
 
+  // ---- pinning and popping out (T-103, owner 2026-12-05): a shared screen is hard to read small ----
+  function setPinned(key) {
+    state.pinned = tiles.has(key) ? key : "";
+    body.toggleAttribute("data-pinned", !!state.pinned);
+    for (const tile of tiles.values()) {
+      const on = tile.key === state.pinned;
+      tile.el.classList.toggle("pinned", on);
+      const b = $(".pinb", tile.el);
+      b.setAttribute("aria-pressed", String(on));
+      $("span", b).textContent = on ? "Unpin" : "Pin";
+      b.dataset.tip = on ? "Back to everyone" : "Pin " + first(tile.name) + ": their picture takes the whole space";
+      $(".unpinb", tile.el).hidden = !on;
+    }
+    render();
+    requestAnimationFrame(() => { fitTiles(); drawString(); });
+  }
+  // a window of its own when the engine allows it (Document Picture-in-Picture, then video
+  // Picture-in-Picture: both can be resized or maximized), else the picture fills the whole window
+  async function popOut(tile) {
+    const track = tile.video._track;
+    if (!track) { toast(first(tile.name) + " isn't sending a picture right now.", 4000); return; }
+    const title = first(tile.name) + (tile.video.classList.contains("share") ? "'s shared view" : "");
+    try {
+      if (window.documentPictureInPicture && documentPictureInPicture.requestWindow) {
+        const w = await documentPictureInPicture.requestWindow({ width: 1100, height: 700 });
+        w.document.title = title;
+        w.document.body.style.cssText = "margin:0;background:#000;height:100vh;display:flex";
+        const v = w.document.createElement("video");
+        v.autoplay = true; v.playsInline = true; v.muted = true;
+        v.style.cssText = "flex:1;width:100%;height:100%;object-fit:contain;background:#000";
+        w.document.body.append(v);
+        track.attach(v);
+        w.addEventListener("pagehide", () => { try { track.detach(v); } catch (_) {} });
+        return;
+      }
+    } catch (_) { /* fall through */ }
+    try {
+      if (document.pictureInPictureEnabled && !tile.video.disablePictureInPicture) { await tile.video.requestPictureInPicture(); return; }
+    } catch (_) { /* fall through */ }
+    try {
+      await tile.el.requestFullscreen({ navigationUI: "hide" });
+      toast("Press Esc to go back to the lesson.", 3000);
+    } catch (_) {
+      setPinned(tile.key);
+    }
+  }
+  state.pinned = "";
+
   // Whose video is whose: by the identity each app told the others (names can repeat: the audio
   // room renames a second "Sam" to "Sam 2", the video room doesn't); by name only as a fallback.
   function matchVideos() {
@@ -945,7 +1029,7 @@ html.app-tips .ib[data-tip]:hover::before, html.app-tips .sarrow[data-tip]:hover
     const { byPeer, videoOnly } = matchVideos();
     const keys = audioPeers.map((p) => "a:" + p.id).concat(videoOnly.map((v) => "v:" + v.identity));
     for (const [k, tile] of tiles) {
-      if (!keys.includes(k)) { put(tile.video, null); put(tile.pip, null); tile.el.remove(); tiles.delete(k); if (state.flipped === tile.name) flip(""); }
+      if (!keys.includes(k)) { put(tile.video, null); put(tile.pip, null); tile.el.remove(); tiles.delete(k); if (state.flipped === tile.name) flip(""); if (state.pinned === k) setPinned(""); }
     }
     keys.forEach((k, i) => {
       let tile = tiles.get(k);
@@ -953,6 +1037,7 @@ html.app-tips .ib[data-tip]:hover::before, html.app-tips .sarrow[data-tip]:hover
       const v = isAudio ? byPeer.get(k.slice(2)) : videoOnly.find((x) => "v:" + x.identity === k);
       if (!tile) {
         tile = makeTile(isAudio ? k.slice(2) : (v && v.name) || "Guest", isAudio);
+        tile.key = k;
         tiles.set(k, tile);
       }
       if (others.children[i + 1] !== tile.el) others.insertBefore(tile.el, others.children[i + 1] || null);  // after #wait, before my tile
@@ -966,7 +1051,7 @@ html.app-tips .ib[data-tip]:hover::before, html.app-tips .sarrow[data-tip]:hover
     others.style.gridTemplateRows = `repeat(${rows}, minmax(0, 1fr))`;
     body.toggleAttribute("data-many", n >= 2);
     // my own tile takes an empty grid spot when there is one (e.g. 3 others in a 2×2 grid)
-    const self = $("#self"), inGrid = n >= 2 && cols * rows > n;
+    const self = $("#self"), inGrid = n >= 2 && cols * rows > n && !state.pinned;
     if (inGrid && self.parentNode !== others) others.appendChild(self);
     if (!inGrid && self.parentNode !== $("#mine")) $("#mine").appendChild(self);
     $("#mine").hidden = inGrid || body.hasAttribute("data-flipall");
@@ -1118,7 +1203,9 @@ html.app-tips .ib[data-tip]:hover::before, html.app-tips .sarrow[data-tip]:hover
       t.style.height = Math.floor(h) + "px";
     }
   }
-  new ResizeObserver(() => { sizeDock(); fitTiles(); drawString(); sendDock(); }).observe(body);
+  new ResizeObserver(() => { sizeDock(); placeMixer(); fitTiles(); drawString(); sendDock(); }).observe(body);
+  // T-103: the people area also narrows without the window changing (chat, Score or Board opening)
+  new ResizeObserver(() => { fitTiles(); drawString(); }).observe(people);
   // each video's own shape, for fitting it whole above the Tools panel
   const noteShape = (e) => {
     const v = e.target;
@@ -1199,9 +1286,14 @@ html.app-tips .ib[data-tip]:hover::before, html.app-tips .sarrow[data-tip]:hover
     const dkB = typeof docks.dockedBottom === "string" ? docks.dockedBottom : (["tools", "metro", "tuner"].includes(dk) ? dk : "");
     const dkS = typeof docks.dockedSide === "string" ? docks.dockedSide : (["board", "score", "homework"].includes(dk) ? dk : "");
     const miniOn = dkB === "metro" || dkB === "tuner", toolsOn = dkB !== "", sideOn = dkS !== "";
-    if (body.classList.contains("tools-on") !== toolsOn || body.classList.contains("side-on") !== sideOn || body.classList.contains("mini-on") !== miniOn) {
+    // the docked Metronome or Tuner at the size it's comfortable at (T-103)
+    const mw = miniOn && docks.bottomW > 0 ? Math.round(docks.bottomW) + "px" : "", mh = miniOn && docks.bottomH > 0 ? Math.round(docks.bottomH) + "px" : "";
+    const sizeChanged = body.style.getPropertyValue("--miniw") !== mw || body.style.getPropertyValue("--minih") !== mh;
+    if (sizeChanged) { if (mw) body.style.setProperty("--miniw", mw); else body.style.removeProperty("--miniw"); if (mh) body.style.setProperty("--minih", mh); else body.style.removeProperty("--minih"); }
+    if (sizeChanged || body.classList.contains("tools-on") !== toolsOn || body.classList.contains("side-on") !== sideOn || body.classList.contains("mini-on") !== miniOn) {
       body.classList.toggle("tools-on", toolsOn); body.classList.toggle("side-on", sideOn); body.classList.toggle("mini-on", miniOn);
-      sendDock(); requestAnimationFrame(() => { fitTiles(); drawString(); sendDock(); });
+      placeMixer();
+      sendDock(); requestAnimationFrame(() => { placeMixer(); fitTiles(); drawString(); sendDock(); followDock(); });
     }
     checkLessonEnd(now);
   }
@@ -1262,7 +1354,7 @@ html.app-tips .ib[data-tip]:hover::before, html.app-tips .sarrow[data-tip]:hover
     const WARN_MS = 5 * 60000;
     const st = checkLessonEnd.state || (checkLessonEnd.state = { soon: false, ended: false });
     const e = lessonInfo.endsAt;
-    if (practice || demo || mixerOnly || !e) return;
+    if (practice || demo || mixerOnly || chatOnly || !e) return;
     if (now >= e) {
       if (!st.ended) { st.ended = st.soon = true; $("#endNote").hidden = false; }
     } else if (now >= e - WARN_MS && !st.soon) {
@@ -1275,7 +1367,7 @@ html.app-tips .ib[data-tip]:hover::before, html.app-tips .sarrow[data-tip]:hover
   // where the native Tools panel goes, as fractions of the page
   let lastDock = "";
   function sendDock() {
-    if (mixerOnly) return;
+    if (mixerOnly || chatOnly) return;
     const W = window.innerWidth || 1, H = window.innerHeight || 1;
     const frac = (el) => { const r = el.getBoundingClientRect(); return [r.left / W, r.top / H, r.width / W, r.height / H].map((v) => Math.round(v * 10000) / 10000); };
     // the gaps the docked tool sits in: Tools along the bottom, Board or Score at the right (T-085)
@@ -1293,11 +1385,26 @@ html.app-tips .ib[data-tip]:hover::before, html.app-tips .sarrow[data-tip]:hover
     const step = () => { sendDock(); if (performance.now() < end) requestAnimationFrame(step); };
     requestAnimationFrame(step);
   }
+  // T-103 (owner 2026-12-05): a docked Tools, Metronome or Tuner keeps its width while the mixer is
+  // open, as Score and Board do; the mixer gets what's left and scrolls sideways (at least 300 px)
+  function bottomToolWidth() {
+    const W = window.innerWidth;
+    if (body.classList.contains("mini-on")) return Math.max(320, Math.min(docks.bottomW || 1100, W - 48 - 300));
+    if (body.classList.contains("tools-on")) return Math.max(320, Math.min(W - 336, Math.max(900, Math.round(W * 0.62))));
+    return 0;
+  }
   function placeMixer() {
     const pop = $("#pop-mixer");
-    if (!pop.classList.contains("open")) return;
+    if (!pop.classList.contains("open") || mixerOnly) return;
     // with Board or Score docked, the mixer stays left of it (the page can't draw over the native panel)
-    if (body.classList.contains("side-on")) body.style.setProperty("--mixmax", Math.max(260, $("#sideHole").getBoundingClientRect().left - 24) + "px");
+    let max = Infinity;
+    if (body.classList.contains("side-on")) max = Math.max(260, $("#sideHole").getBoundingClientRect().left - 24);
+    const toolW = bottomToolWidth();
+    if (toolW) {
+      body.style.setProperty("--toolw", toolW + "px");
+      if (!body.classList.contains("side-on") || !body.classList.contains("mini-on")) max = Math.min(max, Math.max(300, window.innerWidth - toolW - 36));
+    } else body.style.removeProperty("--toolw");
+    if (isFinite(max)) body.style.setProperty("--mixmax", Math.round(max) + "px");
     else body.style.removeProperty("--mixmax");
     const w = Math.round(pop.offsetWidth);
     if (w && w + "px" !== body.style.getPropertyValue("--mixw")) { body.style.setProperty("--mixw", w + "px"); followDock(); }
@@ -1338,8 +1445,11 @@ html.app-tips .ib[data-tip]:hover::before, html.app-tips .sarrow[data-tip]:hover
 
   // ---- chat ----
   let unread = 0;
+  // read: open in the page, or in its own window (owner 2026-12-05)
+  const chatSeen = () => chatOnly || body.dataset.right === "chat" || !!docks.chatShown;
   function addChat(items) {
     const list = $("#chatList");
+    let newest = null;
     for (const m of items) {
       if (!m || typeof m.text !== "string") continue;
       const d = document.createElement("div");
@@ -1347,14 +1457,27 @@ html.app-tips .ib[data-tip]:hover::before, html.app-tips .sarrow[data-tip]:hover
       if (!m.sys) { const s = document.createElement("small"); s.textContent = m.me ? "You" : (m.from || ""); d.append(s); }
       d.append(document.createTextNode(m.text.slice(0, 2000)));
       list.append(d);
-      if (!m.me && !m.sys && body.dataset.right !== "chat") unread++;
+      if (!m.me && !m.sys && !chatSeen()) {
+        unread++;
+        newest = m;
+      }
+    }
+    // a short preview at the top while the chat is closed (T-103)
+    if (newest && items.length < 20 && !chatOnly) {
+      const text = newest.text.replace(/\s+/g, " ").trim();
+      toast((newest.from ? first(newest.from) + ": " : "") + (text.length > 90 ? text.slice(0, 88) + "…" : text), 6000);
     }
     while (list.childElementCount > 300) list.firstElementChild.remove();
     $("#chatEmpty").hidden = list.childElementCount > 1;
     list.scrollTop = list.scrollHeight;
     showUnread();
   }
-  function showUnread() { $("#chatBadge").hidden = !unread; $("#chatBadge").textContent = unread > 9 ? "9+" : unread; $("#chatBtn").setAttribute("aria-label", "Chat (C)" + (unread ? ", " + unread + " new" : "")); }
+  function showUnread() {
+    $("#chatBadge").hidden = !unread; $("#chatBadge").textContent = unread > 9 ? "9+" : unread;
+    $("#chatBtn").classList.toggle("unread", unread > 0);
+    $("#chatBtn").dataset.tip = unread ? unread + (unread === 1 ? " new message" : " new messages") + ": open the chat (C)" : "Chat (C)";
+    $("#chatBtn").setAttribute("aria-label", "Chat (C)" + (unread ? ", " + unread + " new" : ""));
+  }
   showUnread();
   $("#chatForm").addEventListener("submit", (e) => {
     e.preventDefault();
@@ -1365,11 +1488,18 @@ html.app-tips .ib[data-tip]:hover::before, html.app-tips .sarrow[data-tip]:hover
     if (demo) addChat([{ me: true, text }]);
   });
   function toggleChat(open) {
+    if (chatOnly) return;
+    // the chat in its own window: the button shows or hides that window
+    if (docks.chatOut) { send({ t: "chatShow" }); unread = 0; showUnread(); return; }
     body.dataset.right = open ? "chat" : "";
     $("#chatBtn").setAttribute("aria-pressed", String(open));
     if (open) { unread = 0; showUnread(); $("#chatIn").focus(); }
-    requestAnimationFrame(() => { drawString(); sendDock(); });
+    // the people get narrower: fit the tiles again now (T-103: they used to keep their old size
+    // until the window was resized, and my tile covered the chat)
+    fitTiles(); drawString();
+    requestAnimationFrame(() => { fitTiles(); drawString(); sendDock(); });
   }
+  $("#chatPop").addEventListener("click", () => { if (!chatOnly) toggleChat(false); send({ t: "chatOut", v: !chatOnly }); });
 
   let toastTimer = 0;
   function toast(text, ms) {
@@ -1391,7 +1521,7 @@ html.app-tips .ib[data-tip]:hover::before, html.app-tips .sarrow[data-tip]:hover
       case "homework": closePops(); send({ t: "homework" }); break;
       case "board": closePops(); send({ t: "board" }); break;
       case "score": closePops(); send({ t: "score" }); break;
-      case "chat": toggleChat(body.dataset.right !== "chat"); break;
+      case "chat": if (!chatOnly) toggleChat(body.dataset.right !== "chat"); break;
       case "closepop": closePops(); break;
       case "recask": closePops(); send({ t: "rec", a: "ask" }); break;
       case "recstop": closePops(); send({ t: "rec", a: "stop" }); break;
@@ -1877,8 +2007,15 @@ html.app-tips .ib[data-tip]:hover::before, html.app-tips .sarrow[data-tip]:hover
     if (m.lesson && typeof m.lesson === "object") lessonInfo = Object.assign(lessonInfo, m.lesson);
     if (m.rec && typeof m.rec === "object") rec = Object.assign(rec, m.rec);
     if (m.docks && typeof m.docks === "object") {
-      const wasOut = !!docks.mixerOut;
+      const wasOut = !!docks.mixerOut, chatWasOut = !!docks.chatOut;
       docks = Object.assign(docks, m.docks);
+      // the chat docked back (T-103): open it in the page; popped out: close it here
+      if (!chatOnly && !mixerOnly && chatWasOut !== !!docks.chatOut) {
+        if (docks.chatOut && body.dataset.right === "chat") { body.dataset.right = ""; $("#chatBtn").setAttribute("aria-pressed", "false"); requestAnimationFrame(() => { fitTiles(); drawString(); sendDock(); }); }
+        else if (!docks.chatOut) toggleChat(true);
+      }
+      if (!chatOnly) $("#chatBtn").setAttribute("aria-pressed", String(body.dataset.right === "chat" || !!(docks.chatOut && docks.chatShown)));
+      if (docks.chatShown && unread) { unread = 0; showUnread(); }
       if (wasOut && !docks.mixerOut && !mixerOnly && !$("#pop-mixer").classList.contains("open")) openPop($("#mixBtn"));
     }
     renderMe(); renderInputs(); render(); renderLesson();
@@ -2057,6 +2194,18 @@ html.app-tips .ib[data-tip]:hover::before, html.app-tips .sarrow[data-tip]:hover
   function showShare() {
     $("#shareBtn").setAttribute("aria-pressed", String(!!state.localShare));
     $("#shareBtn .lbl").textContent = state.localShare ? "Sharing" : "Share";
+    $("#shareBtn").dataset.tip = state.localShare ? "Sharing: click to stop or change" : "Share my screen or a second camera";
+    nameFromTip($("#shareBtn"));
+    // T-103 (owner 2026-12-05): a preview of what I'm sharing, in my own tile
+    let track = null;
+    if (state.localShare === "camera") track = shareTrack;
+    else if (state.localShare === "screen" && room) {
+      const pub = room.localParticipant.getTrackPublication(LK.Track.Source.ScreenShare);
+      track = pub && pub.track ? pub.track : null;
+    }
+    put($("#myShare video"), track);
+    $("#myShare").hidden = !track;
+    $("#myShareT").textContent = state.localShare === "camera" ? "Your second camera" : "Your screen";
   }
   async function startScreenShare() {
     if (!room) return;
@@ -2133,6 +2282,15 @@ html.app-tips .ib[data-tip]:hover::before, html.app-tips .sarrow[data-tip]:hover
   }
 
   // ---- connect the video ----
+  if (chatOnly) {
+    const b = $("#chatPop");
+    b.dataset.tip = "Dock the chat back in the lesson window"; nameFromTip(b);
+    $("i", b).dataset.i = "dockIn"; $("i", b).innerHTML = ""; icons(b);
+    $("#chatClose").hidden = true;   // the window's own title bar closes it
+    body.dataset.right = "chat";
+    if (host) send({ t: "ready" });
+    return;
+  }
   if (mixerOnly) {
     const b = $("#mixPop");
     b.dataset.tip = "Dock the mixer back in the lesson window"; nameFromTip(b);

@@ -85,6 +85,7 @@ String SonobusAudioProcessor::paramSyncMetToFilePlayback  ("syncMetFile");
 String SonobusAudioProcessor::paramMetBeatsPerBar  ("metbeatsperbar");
 String SonobusAudioProcessor::paramMetSubdivision  ("metsubdivision");
 String SonobusAudioProcessor::paramMetCountIn  ("metcountin");
+String SonobusAudioProcessor::paramMetNoteValue  ("metnotevalue");
 String SonobusAudioProcessor::paramInputReverbLevel  ("inreverblevel");
 String SonobusAudioProcessor::paramInputReverbSize  ("inreverbsize");
 String SonobusAudioProcessor::paramInputReverbDamping  ("inreverbdamp");
@@ -754,9 +755,10 @@ mState (*this, &mUndoManager, "SonoBusAoO",
                                           [](const String& s) -> float { return s.getFloatValue(); }),
     std::make_unique<AudioParameterBool>(ParameterID(paramSyncMetToFilePlayback, 1), TRANS ("Sync Met to File Playback"), false),
     // Tin Can (T-036), added last so existing parameter indexes don't move
-    std::make_unique<AudioParameterInt>(ParameterID(paramMetBeatsPerBar, 1), TRANS ("Metronome Beats Per Bar"), 1, 12, mMetBeatsPerBar.get()),
+    std::make_unique<AudioParameterInt>(ParameterID(paramMetBeatsPerBar, 1), TRANS ("Metronome Beats Per Bar"), 1, 16, mMetBeatsPerBar.get()),
     std::make_unique<AudioParameterInt>(ParameterID(paramMetSubdivision, 1), TRANS ("Metronome Subdivision"), 1, 4, mMetSubdivision.get()),
     std::make_unique<AudioParameterInt>(ParameterID(paramMetCountIn, 1), TRANS ("Metronome Count-in Bars"), 0, 2, mMetCountIn.get()),
+    std::make_unique<AudioParameterChoice>(ParameterID(paramMetNoteValue, 1), TRANS ("Metronome Beat Note"), StringArray({ "4", "8", "16" }), 0),
 
 })
 {
@@ -796,6 +798,7 @@ mState (*this, &mUndoManager, "SonoBusAoO",
     mState.addParameterListener (paramMetBeatsPerBar, this);
     mState.addParameterListener (paramMetSubdivision, this);
     mState.addParameterListener (paramMetCountIn, this);
+    mState.addParameterListener (paramMetNoteValue, this);
     mState.addParameterListener (paramInputReverbSize, this);
     mState.addParameterListener (paramInputReverbLevel, this);
     mState.addParameterListener (paramInputReverbDamping, this);
@@ -7097,6 +7100,10 @@ void SonobusAudioProcessor::parameterChanged (const String &parameterID, float n
     else if (parameterID == paramMetCountIn) {
         mMetCountIn = (int) newValue;
     }
+    else if (parameterID == paramMetNoteValue) {
+        const int index = (int) newValue;
+        mMetNoteValue = index == 1 ? 8 : index == 2 ? 16 : 4;
+    }
     else if (parameterID == paramMetEnabled) {
         mMetEnabled = newValue > 0;
     }
@@ -8069,9 +8076,16 @@ void SonobusAudioProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer
         }
     };
 
-    int tunerch = mTunerChannel.load(std::memory_order_relaxed);
-    if (tunerch >= 0 && tunerch < totalInputChannels) {
-        mTunerRing.write(buffer.getReadPointer(tunerch), numSamples);
+    // the tuner (T-103): every input mixed, in short pieces on the stack (no allocation here)
+    if (mTunerChannel.load(std::memory_order_relaxed) >= 0 && totalInputChannels > 0) {
+        float mixed[256];
+        const int chans = jmin(totalInputChannels, buffer.getNumChannels());
+        for (int done = 0; done < numSamples; done += 256) {
+            const int n = jmin(256, numSamples - done);
+            FloatVectorOperations::copy(mixed, buffer.getReadPointer(0, done), n);
+            for (int ch = 1; ch < chans; ++ch) FloatVectorOperations::add(mixed, buffer.getReadPointer(ch, done), n);
+            mTunerRing.write(mixed, n);
+        }
     }
 
 
@@ -8437,6 +8451,7 @@ void SonobusAudioProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer
 
     mMetronome->setBeatsPerBar(mMetBeatsPerBar.get());
     mMetronome->setSubdivision(mMetSubdivision.get());
+    mMetronome->setNoteValue(mMetNoteValue.get());
     mMetronome->setCountInBars(mMetCountIn.get());
 
     // T-098 (owner 2026-11-29): the metronome switched on while the score plays without it waits
@@ -9074,7 +9089,7 @@ void SonobusAudioProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer
     // the shared score (T-080): this computer's output only, never sent to the others
     if (mainBusOutputChannels > 0) {
         mScorePlayer->process(buffer, jmin(2, mainBusOutputChannels), numSamples, mettempo,
-                              metRunningOwnClock, metBlockStartBeat, metBlockCountIn, mMetBeatsPerBar.get());
+                              metRunningOwnClock, metBlockStartBeat, metBlockCountIn, mMetronome->getBarLength());
         // T-093: the notes it played light the instrument views (purple), while they're open
         // (when they aren't, the player forgets them at the start of its next block)
         if (mNoteTapEnabled.load(std::memory_order_relaxed)) {

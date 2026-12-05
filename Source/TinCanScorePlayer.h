@@ -50,7 +50,7 @@ public:
     // Adds the score's sound to the first two channels of out. Metronome state at the start of
     // this block: whether it's running on its own clock, its beat count and count-in left.
     void process(AudioBuffer<float> & out, int numChannels, int numSamples, double tempo,
-                 bool metronomeRunning, double metronomeBeat, double countInRemaining, int beatsPerBar);
+                 bool metronomeRunning, double metronomeBeat, double countInRemaining, double barLength);
 
     // audio thread, straight after process() (T-093): the notes that block started and stopped, as
     // NoteSource::Score events for the instrument views, with a Reset first when playback stopped,

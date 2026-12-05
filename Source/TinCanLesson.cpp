@@ -53,19 +53,21 @@ public:
 
 // The mixer popped out (owner 2026-11-25): a window holding a second copy of the lesson page that shows
 // the mixer only ("&mixer=1"). It talks to the lesson window like the main page does; closing it hides it.
+// T-103: the chat popped out uses the same window, with "&chatwin=1"
 class LessonView::MixerWindow : public DocumentWindow
 {
 public:
-    explicit MixerWindow(std::unique_ptr<VideoTilesView> p)
-        : DocumentWindow(TRANS("Mixer"), TinCanTheme::night, DocumentWindow::closeButton | DocumentWindow::minimiseButton),
+    explicit MixerWindow(std::unique_ptr<VideoTilesView> p, const String & title = TRANS("Mixer"),
+                         int minW = 600, int minH = 680, int w = 1100, int h = 700)
+        : DocumentWindow(title, TinCanTheme::night, DocumentWindow::closeButton | DocumentWindow::minimiseButton),
           page(std::move(p))
     {
         setUsingNativeTitleBar(true);
         setResizable(true, false);
-        // tall enough for a whole strip, from its effects down to its name (owner 2026-11-25)
-        setResizeLimits(600, 680, 4000, 2000);
+        // the mixer: tall enough for a whole strip, from its effects down to its name (owner 2026-11-25)
+        setResizeLimits(minW, minH, 4000, 2000);
         setContentNonOwned(page.get(), false);
-        centreWithSize(1100, 700);
+        centreWithSize(w, h);
     }
     ~MixerWindow() override { clearContentComponent(); }
     void closeButtonPressed() override { if (onClose) onClose(); }
@@ -131,7 +133,9 @@ LessonView::~LessonView()
     for (auto & [id, w] : ownWindows)
         if (w && w->isVisible() && !w->isDocked()) windowStates[id] = w->saveState();
     if (mixerWindow && mixerWindow->isVisible()) mixerWindowState = mixerWindow->getWindowStateAsString();
+    if (chatWindow && chatWindow->isVisible()) chatWindowState = chatWindow->getWindowStateAsString();
     saveLayout();
+    chatWindow.reset();
     mixerWindow.reset();
     ownWindows.clear();
     frame.reset();
@@ -304,6 +308,11 @@ void LessonView::loadLayout()
         const auto state = m.getProperty("window", var()).toString();
         if (state.length() < 200) mixerWindowState = state;
     }
+    if (const var c = v.getProperty("chat", var()); c.isObject()) {
+        chatOut = (bool) c.getProperty("out", false);
+        const auto state = c.getProperty("window", var()).toString();
+        if (state.length() < 200) chatWindowState = state;
+    }
     for (auto id : { "tools", "metro", "tuner", "homework", "board", "score" }) {
         const var t = v.getProperty(id, var());
         if (!t.isObject()) continue;
@@ -322,6 +331,10 @@ void LessonView::saveLayout()
         m->setProperty("out", mixerOut);
         if (mixerWindowState.isNotEmpty()) m->setProperty("window", mixerWindowState);
         all->setProperty("mixer", var(m.get()));
+        DynamicObject::Ptr c = new DynamicObject();
+        c->setProperty("out", chatOut);
+        if (chatWindowState.isNotEmpty()) c->setProperty("window", chatWindowState);
+        all->setProperty("chat", var(c.get()));
     }
     for (auto id : { "tools", "metro", "tuner", "homework", "board", "score" }) {
         DynamicObject::Ptr t = new DynamicObject();
@@ -491,6 +504,57 @@ void LessonView::showMixerWindow(bool show)
     mixerWindow->setVisible(true);
     mixerWindow->toFront(true);
     sendState();
+}
+
+void LessonView::setChatOut(bool out)
+{
+    if (info.practice) out = false;   // no chat in Practice mode
+    chatOut = out;
+    showChatWindow(out);
+    saveLayout();
+    sendState();
+}
+
+void LessonView::showChatWindow(bool show)
+{
+    if (!show) {
+        if (chatWindow && chatWindow->isVisible()) {
+            chatWindowState = chatWindow->getWindowStateAsString();
+            chatWindow->setVisible(false);
+            saveLayout();
+        }
+        sendState();
+        return;
+    }
+    if (!chatWindow) {
+        auto address = getLessonPage();
+        std::unique_ptr<VideoTilesView> p;
+        if (address.isNotEmpty())
+            p = VideoTilesView::create(address, VideoInfo(), info.myName, "&chatwin=1");
+        if (!p) { chatOut = false; sendState(); return; }
+        Component::SafePointer<LessonView> safeThis(this);
+        p->onMessage = [safeThis](const var & message) {
+            if (!safeThis) return;
+            // a new chat window gets the lesson's messages so far
+            if (message.getProperty("t", var()).toString() == "ready") safeThis->sendChatHistory();
+            safeThis->handleMessage(message);
+        };
+        chatWindow = std::make_unique<MixerWindow>(std::move(p), TRANS("Chat"), 320, 360, 420, 640);
+        chatWindow->onClose = [safeThis]() { MessageManager::callAsync([safeThis]() { if (safeThis) safeThis->showChatWindow(false); }); };
+        if (chatWindowState.isNotEmpty()) chatWindow->restoreWindowStateFromString(chatWindowState);
+    }
+    chatWindow->setVisible(true);
+    chatWindow->toFront(true);
+    sendState();
+}
+
+void LessonView::sendChatHistory()
+{
+    if (!chatWindow) return;
+    DynamicObject::Ptr msg = new DynamicObject();
+    msg->setProperty("t", "chat");
+    msg->setProperty("items", chatLog);
+    chatWindow->getPage().send(var(msg.get()));
 }
 
 void LessonView::placeFrame()
@@ -832,6 +896,18 @@ void LessonView::sendState()
     docks->setProperty("docked", dockedSide.isNotEmpty() ? dockedSide : dockedBottom);
     docks->setProperty("dockedBottom", dockedBottom);
     docks->setProperty("dockedSide", dockedSide);
+    // T-103: the docked Metronome or Tuner's comfortable size, so the page gives it that much room
+    if (dockedBottom.isNotEmpty() && dockedBottom != "tools") {
+        if (auto * w = windowFor(dockedBottom, false)) {
+            if (auto * cs = dynamic_cast<ComfortableSize *>(w->getBody())) {
+                const auto size = cs->getComfortableSize();
+                docks->setProperty("bottomW", size.x + 2);   // + the dock's border
+                docks->setProperty("bottomH", size.y + 2);
+            }
+        }
+    }
+    docks->setProperty("chatOut", chatOut);
+    docks->setProperty("chatShown", chatWindow != nullptr && chatWindow->isVisible() && !chatWindow->isMinimised());
 
     DynamicObject::Ptr msg = new DynamicObject();
     msg->setProperty("t", "state");
@@ -875,6 +951,7 @@ void LessonView::sendState()
     msg->setProperty("docks", var(docks.get()));
     page->send(var(msg.get()));
     if (mixerWindow && mixerWindow->isVisible()) mixerWindow->getPage().send(var(msg.get()));
+    if (chatWindow && chatWindow->isVisible()) chatWindow->getPage().send(var(msg.get()));
 }
 
 void LessonView::notesArrived(const std::vector<NoteEvent> & events)
@@ -917,10 +994,13 @@ void LessonView::sendNewChat()
         }
     }
     if (items.isEmpty()) return;
+    for (auto & it : items) chatLog.add(it);
+    if (chatLog.size() > 300) chatLog.removeRange(0, chatLog.size() - 300);
     DynamicObject::Ptr msg = new DynamicObject();
     msg->setProperty("t", "chat");
     msg->setProperty("items", items);
     page->send(var(msg.get()));
+    if (chatWindow) chatWindow->getPage().send(var(msg.get()));
 }
 
 void LessonView::handleMessage(const var & message)
@@ -1152,6 +1232,15 @@ void LessonView::handleMessage(const var & message)
     else if (type == "mixerOut") {
         // the mixer's pop out / dock icon, in either page
         setMixerOut((bool) value);
+    }
+    else if (type == "chatOut") {
+        // the chat's pop out / dock icon, in either page (T-103)
+        setChatOut((bool) value);
+    }
+    else if (type == "chatShow") {
+        // the Chat button while the chat has its own window: show or hide that window
+        showChatWindow(!(chatWindow && chatWindow->isVisible() && !chatWindow->isMinimised()));
+        if (chatWindow && chatWindow->isMinimised()) chatWindow->setMinimised(false);
     }
     else if (type == "mixerShow") {
         // the Mixer button while the mixer has its own window: show or hide that window

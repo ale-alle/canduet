@@ -121,10 +121,10 @@ int ScoreSchedule::releaseAll(Event * out, int max)
     return count;
 }
 
-double scoreStartOnMetronome(double metronomeBeat, double countInRemaining, int beatsPerBar)
+double scoreStartOnMetronome(double metronomeBeat, double countInRemaining, double beatsPerBar)
 {
     if (countInRemaining > 1e-9) return metronomeBeat + countInRemaining;
-    if (beatsPerBar < 1) beatsPerBar = 1;
+    if (!(beatsPerBar >= 0.25)) beatsPerBar = 1.0;
     // the next bar line; one that's only a few hundredths of a beat behind still counts as "now"
     double bars = metronomeBeat / beatsPerBar;
     double startBar = std::ceil(bars - 0.02);
