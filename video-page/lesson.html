@@ -116,8 +116,10 @@ body.nomirror .tile.self video.cam { transform: none; }
 .avatar { position: absolute; inset: 0; display: grid; place-items: center;
   background: radial-gradient(60% 50% at 78% 18%, #f2b36b22, transparent 70%), radial-gradient(90% 70% at 20% 100%, #1f9e8f22, transparent 70%), linear-gradient(160deg, #1d2240, #121a2e 60%, #0d1326); }
 .tile.self .avatar { background: radial-gradient(50% 45% at 18% 20%, #7ea8ff2a, transparent 70%), linear-gradient(200deg, #1d2a4a, #121a2e 55%, #0b1122); }
-.avatar span { width: 30%; max-width: 130px; aspect-ratio: 1; border-radius: 50%; display: grid; place-items: center; background: var(--raised);
-  border: 2px solid var(--line-strong); color: var(--muted); font: 700 clamp(20px, 5vw, 48px) var(--font-display); }
+.avatar span { width: min(30cqw, 40cqh, 130px); aspect-ratio: 1; border-radius: 50%; display: grid; place-items: center; background: var(--raised);
+  border: 2px solid var(--line-strong); color: var(--muted); font: 700 clamp(14px, min(5vw, 16cqmin), 48px) var(--font-display); }
+/* the letter follows the tile, so a small tile (pinned someone else) still fits it and its name (T-103) */
+.avatar { container-type: size; }
 .tile.flipped .face.front > * { filter: blur(6px) brightness(.5); }
 .label { position: absolute; left: 12px; bottom: 12px; display: flex; align-items: center; gap: 8px; padding: 5px 11px; border-radius: 999px; background: var(--veil);
   font-weight: 600; font-size: 13px; max-width: calc(100% - 170px); z-index: 2; }
@@ -272,6 +274,9 @@ body.side-on .others { flex: 1; min-height: 0; }
 body.side-on .mine { flex: 1; min-height: 0; max-width: none; justify-content: flex-start; }
 body.side-on .tile.self { aspect-ratio: auto; max-height: none; height: 100%; }
 body.side-on .people .tile.fit { aspect-ratio: auto !important; max-height: none !important; flex: none; justify-self: center; align-self: center; margin: auto; }
+/* pinned with the Score or Board beside: the pinned picture takes the column, mine small below (T-103) */
+body[data-pinned].side-on .mine { flex: 0 0 min(24%, 200px); }
+body[data-pinned].side-on .people { gap: 12px; }
 body.side-on .face video.main, body.side-on .face video.cam { object-fit: contain; }
 body.side-on .tile .tbtns { display: none; }
 
