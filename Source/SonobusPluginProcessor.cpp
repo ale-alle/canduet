@@ -9745,6 +9745,27 @@ void SonobusAudioProcessor::ServerReconnectTimer::timerCallback()
     }
 }
 
+bool SonobusAudioProcessor::reconnectLesson()
+{
+    AooServerConnectionInfo info;
+    {
+        const ScopedLock sl (mRecentsLock);
+        info = mLessonReconnectInfo;
+    }
+    if (info.lessonKey.isEmpty() || info.serverHost.isEmpty() || info.userName.isEmpty()) return false;
+    tincan_log("reconnect: asked for");
+    disconnectFromServer();   // forgets the lesson and everyone in it
+    {
+        const ScopedLock sl (mRecentsLock);
+        mLessonReconnectInfo = info;
+    }
+    // the same path as a dropped server: the editor keeps the lesson window while this is set
+    mRecoveringFromServerLoss = true;
+    mPendingReconnect = false;
+    mReconnectTimer.startTimer(1000);
+    return true;
+}
+
 bool SonobusAudioProcessor::reconnectToMostRecent()
 {
     if (TinCan::isLessonOnly()) {

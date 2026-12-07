@@ -35,7 +35,10 @@ public:
     // program: General MIDI number (0 piano, 25 steel guitar, 33 bass). followMetronome: start with
     // the metronome (it must be switched on by the caller); otherwise start straight away.
     // loopGap > 0 (T-093): repeat until stopped, with that many beats of silence between passes.
-    void play(std::vector<ScoreNote> notes, double endBeat, int program, bool followMetronome, double loopGap = 0.0);
+    // startBeat (owner 2026-12-07): without the metronome, start this far in, so following someone
+    // else's Play starts where their music has got to (notes already sounding there start at once)
+    void play(std::vector<ScoreNote> notes, double endBeat, int program, bool followMetronome, double loopGap = 0.0,
+              double startBeat = 0.0);
     void stop();
 
     // score position in beats (negative during the count-in), and whether it's still going. When
@@ -96,6 +99,7 @@ private:
         ScoreSchedule schedule;
         int preset = 0;
         bool follow = false;
+        double startBeat = 0.0;
     } request;
 
     // audio thread state

@@ -605,6 +605,13 @@ void LessonView::showToast(const String & text, int timeoutMs)
     page->send(var(m.get()));
 }
 
+void LessonView::reconnectVideo()
+{
+    DynamicObject::Ptr m = new DynamicObject();
+    m->setProperty("t", "reconnectVideo");
+    page->send(var(m.get()));
+}
+
 void LessonView::timerCallback()
 {
     // tell everyone our video identity when someone joins, and every 10 s for anyone who missed it
@@ -1297,6 +1304,7 @@ void LessonView::handleMessage(const var & message)
     else if (type == "settings") { if (hooks.openSettings) hooks.openSettings(); }
     else if (type == "effects")  { if (info.teacher && hooks.openEffects) hooks.openEffects(); }
     else if (type == "help")     { if (hooks.openHelp) hooks.openHelp(); }
+    else if (type == "reconnect") { if (hooks.reconnect) hooks.reconnect(); }
     else if (type == "leave") {
         // owner 2026-11-25: one plain Leave button, then a standard "are you sure" (a native window, so a
         // docked Score or Board can never hide it). The page's own end-of-room leave ("why") goes straight out.
@@ -1346,6 +1354,7 @@ void LessonView::resized() {}
 void LessonView::paint(Graphics &) {}
 void LessonView::setPeerVideoId(const String &, const String &) {}
 void LessonView::showToast(const String &, int) {}
+void LessonView::reconnectVideo() {}
 void LessonView::openTool(const String &) {}
 void LessonView::closeTool(const String &) {}
 bool LessonView::isToolOpen(const String &) { return false; }

@@ -411,6 +411,9 @@ public:
     float takePeakAudioLoad() { return mPeakLoad.takePeak(); }
 #endif
     bool disconnectFromServer();
+    // the Reconnect button (owner 2026-12-07): leave the lesson room and join it again with the same lesson
+    // details, the way a dropped server is rejoined, so the lesson window stays. False outside a lesson.
+    bool reconnectLesson();
     // Tin Can: one line in connection-log.txt (no names, addresses or keys)
     static void logConnectionStep(const String & text);
     double getElapsedConnectedTime() const { return mSessionConnectionStamp > 0 ? (Time::getMillisecondCounterHiRes() - mSessionConnectionStamp) * 1e-3 : 0.0; }

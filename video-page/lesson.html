@@ -567,7 +567,7 @@ html.app-tips .ib[data-tip]:hover::before, html.app-tips .sarrow[data-tip]:hover
             <p>Your lesson is still booked. This is usually a short internet hiccup, not something you did. CanDuet keeps trying.</p>
             <ul class="checks">
               <li class="num"><i>1</i><span>Check this computer is online: open any website.</span></li>
-              <li class="num"><i>2</i><span>Still stuck? Leave, then press Join lesson again in My lessons.</span></li>
+              <li class="num"><i>2</i><span>Still stuck? Press <button class="link" type="button" data-act="reconnect" data-tip="Start your sound and video connections again">Reconnect</button>, or leave and press Join lesson again in My lessons.</span></li>
               <li class="num"><i>3</i><span>Tell the other person, or <button class="link" type="button" data-act="help" data-tip="Help with joining, sound and video (opens in your browser)">get help</button>. They can see the lesson too.</span></li>
             </ul>
           </div>
@@ -636,6 +636,8 @@ html.app-tips .ib[data-tip]:hover::before, html.app-tips .sarrow[data-tip]:hover
     <span class="recpill" role="status"><span id="recT"></span>
       <button class="ib sm rec-only" type="button" id="markBtn" data-pop="mark" data-anchor="recT" data-tip="Mark this moment (H)"><span class="disc"><i data-i="flag"></i></span><span class="lbl">Mark</span></button>
       <button class="ib sm on" type="button" data-act="recstop" id="recStop" data-tip="Stop recording"><span class="disc"><i data-i="stop"></i></span><span class="lbl">Stop</span></button></span>
+    <!-- owner 2026-12-07: start the sound and video connections again without leaving or restarting the app -->
+    <button class="ib" type="button" id="reconBtn" data-act="reconnect" data-tip="Reconnect: start your sound and video again, for example after plugging in a sound card, or when someone can't hear or see you"><span class="disc"><i data-i="reconnect"></i></span><span class="lbl">Reconnect</span></button>
     <button class="ib" type="button" id="setBtn" data-act="settings" data-tip="All settings: audio, general, recording"><span class="disc"><i data-i="settings"></i></span><span class="lbl">Settings</span></button>
     <button class="ib leave" type="button" id="leaveBtn" data-act="leave" data-tip="Leave the lesson"><span class="disc"><i data-i="leave"></i></span><span class="lbl">Leave</span></button>
   </div>
@@ -740,6 +742,7 @@ html.app-tips .ib[data-tip]:hover::before, html.app-tips .sarrow[data-tip]:hover
     record: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.5" fill="currentColor"/>',
     settings: '<circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="7.5"/><path d="M12 1.5v3M12 19.5v3M1.5 12h3M19.5 12h3M4.6 4.6l2.1 2.1M17.3 17.3l2.1 2.1M4.6 19.4l2.1-2.1M17.3 6.7l2.1-2.1"/>',
     leave: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>',
+    reconnect: '<path d="M20 11a8 8 0 0 0-14.6-4.5M4 13a8 8 0 0 0 14.6 4.5"/><path d="M5 2.5v4h4M19 21.5v-4h-4"/>',
     headphones: '<path d="M3 14v-2a9 9 0 0 1 18 0v2"/><rect x="3" y="14" width="4" height="7" rx="1.5"/><rect x="17" y="14" width="4" height="7" rx="1.5"/>',
     help: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.6 2.3c-.7.4-1.1 1-1.1 1.7M12 17h.01"/>',
     flip: '<path d="M21 4h-7M10 4H3M21 12h-9M8 12H3M21 20h-5M12 20H3M14 2v4M8 10v4M16 18v4"/>',
@@ -1337,6 +1340,14 @@ html.app-tips .ib[data-tip]:hover::before, html.app-tips .sarrow[data-tip]:hover
     askYes = () => send({ t: "leave" });
   }
 
+  // owner 2026-12-07: what restarting the app and joining again did, from one button
+  function askReconnect() {
+    ask(practice
+      ? { title: "Start your sound again?", text: "CanDuet closes your sound device and opens it again. Use this after plugging in a sound card, or if you hear nothing.", yes: "Restart sound", no: "Cancel" }
+      : { title: "Reconnect sound and video?", text: "Use this when someone can't hear or see you, for example after plugging in a sound card. CanDuet starts your sound device again and rejoins the lesson room and the video. Everyone drops out for a few seconds; nothing else changes.", yes: "Reconnect", no: "Cancel" });
+    askYes = () => send({ t: "reconnect" });
+  }
+
   // T-087: how busy the audio is (a strip's instruments and effects all run on this computer).
   // Shown once a second as the average of that second, so it doesn't flicker (owner 2026-11-25).
   const cpuSamples = [];
@@ -1535,6 +1546,7 @@ html.app-tips .ib[data-tip]:hover::before, html.app-tips .sarrow[data-tip]:hover
       case "effects": closePops(); send({ t: "effects" }); break;
       case "help": closePops(); send({ t: "help" }); break;
       case "leave": closePops(); askLeave(); break;
+      case "reconnect": closePops(); askReconnect(); break;
     }
     if (t.id === "micBtn") { me.micOff = !me.micOff; renderMe(); renderInputs(); send({ t: "mic", off: me.micOff }); }
     if (t.id === "outBtn") { setOutMute(!me.outMute); }
@@ -2033,6 +2045,7 @@ html.app-tips .ib[data-tip]:hover::before, html.app-tips .sarrow[data-tip]:hover
       if (m.t === "state") onState(m);
       else if (m.t === "chat" && Array.isArray(m.items)) addChat(m.items.slice(0, 200));
       else if (m.t === "toast" && typeof m.text === "string") toast(m.text.slice(0, 400), m.ms);
+      else if (m.t === "reconnectVideo") reconnectVideo();
       else if (m.t === "notes" && Array.isArray(m.e)) {
         const ok = ([type, channel, note, value, source]) => type >= 0 && type <= 5 && channel >= 0 && channel <= 15
           && note >= 0 && note <= 127 && value >= 0 && value <= 127 && source >= 0 && source <= 2;
@@ -2047,6 +2060,7 @@ html.app-tips .ib[data-tip]:hover::before, html.app-tips .sarrow[data-tip]:hover
   // ---- video (LiveKit): cameras and shared views ----
   const LK = window.LivekitClient;
   let room = null, camOn = false, shareTrack = null;
+  let videoUrl = "", videoToken = "";   // kept for Reconnect (owner 2026-12-07)
   const SECOND_CAMERA = "second-camera";
   const selfVideo = $("#self video");
 
@@ -2321,11 +2335,31 @@ html.app-tips .ib[data-tip]:hover::before, html.app-tips .sarrow[data-tip]:hover
     return;
   }
 
+  videoUrl = sfuUrl; videoToken = token;
+  connectVideo(true);
+  window.addEventListener("pagehide", () => { if (room) room.disconnect(); });
+
+  // owner 2026-12-07 (Reconnect): leave the video room and join it again with the same link; the camera
+  // comes back as it was (off stays off). A screen being shared stops and has to be shared again.
+  function reconnectVideo() {
+    if (!LK || practice || !videoUrl || !videoToken) return;
+    const old = room, wasOn = camOn;
+    room = null;
+    state.phase = "reconnecting";
+    if (shareTrack) { shareTrack.stop(); shareTrack = null; }
+    state.localShare = ""; showShare();
+    camOn = false; put(selfVideo, null); showCam();
+    Promise.resolve(old ? old.disconnect() : null).catch(() => {}).then(() => connectVideo(wasOn));
+  }
+
+  function connectVideo(withCamera) {
+  const sfuUrl = videoUrl, token = videoToken;
   room = new LK.Room({
     adaptiveStream: true, dynacast: true,
     videoCaptureDefaults: { resolution: LK.VideoPresets.h720.resolution },
     publishDefaults: { simulcast: true, videoCodec: "vp8" },
   });
+  const mine = room;
   room
     .on(LK.RoomEvent.TrackSubscribed, collectVideo)
     .on(LK.RoomEvent.TrackUnsubscribed, collectVideo)
@@ -2337,19 +2371,25 @@ html.app-tips .ib[data-tip]:hover::before, html.app-tips .sarrow[data-tip]:hover
       // also fires when the person presses the browser's own "Stop sharing"
       if (pub.source === LK.Track.Source.ScreenShare) { if (shareTrack) { shareTrack.stop(); shareTrack = null; } state.localShare = ""; showShare(); }
     })
-    .on(LK.RoomEvent.Reconnecting, () => toast("Video connection lost. Reconnecting… Your lesson audio is not affected.", 8000))
-    .on(LK.RoomEvent.Reconnected, () => { toast(""); collectVideo(); })
-    .on(LK.RoomEvent.Disconnected, () => { if (state.phase === "connected") toast("Video has ended. Your lesson audio is not affected.", 8000); state.phase = "ended"; });
+    .on(LK.RoomEvent.Reconnecting, () => { if (room === mine) toast("Video connection lost. Reconnecting… Your lesson audio is not affected.", 8000); })
+    .on(LK.RoomEvent.Reconnected, () => { if (room === mine) { toast(""); collectVideo(); } })
+    .on(LK.RoomEvent.Disconnected, () => {
+      if (room !== mine) return;   // the room Reconnect left
+      if (state.phase === "connected") toast("Video has ended. Your lesson audio is not affected.", 8000);
+      state.phase = "ended";
+    });
 
   room.connect(sfuUrl, token)
     .then(async () => {
+      if (room !== mine) return;   // reconnected again meanwhile
       state.phase = "connected"; state.myIdentity = room.localParticipant.identity;
       collectVideo();
+      if (!withCamera) return;
       let saved = null; try { saved = localStorage.getItem("canduet.camera"); } catch (_) {}
       await startCamera(saved || undefined);
     })
-    .catch(() => { state.phase = "error"; toast("Video couldn't connect. Your lesson audio still works.", 10000); });
-  window.addEventListener("pagehide", () => room.disconnect());
+    .catch(() => { if (room !== mine) return; state.phase = "error"; toast("Video couldn't connect. Your lesson audio still works.", 10000); });
+  }
 })();
 </script>
 <script>

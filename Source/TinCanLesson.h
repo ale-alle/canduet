@@ -70,6 +70,7 @@ public:
     struct Hooks
     {
         std::function<void()> openSetup, openSettings, openEffects, openHelp, leave, shareVideoId;
+        std::function<void()> reconnect;   // the Reconnect button: sound device, lesson room and video (owner 2026-12-07)
         // the Board and Score windows, made when create is true (else nullptr when there isn't one)
         std::function<DockableWindow *(bool create)> boardWindow, scoreWindow;
         std::function<void()> recordAsk, recordStop, markStart;
@@ -97,6 +98,9 @@ public:
     void setPeerVideoId(const String & userName, const String & identity);
 
     void showToast(const String & text, int timeoutMs = 5000);
+
+    // the page leaves the video room and joins it again (the Reconnect button)
+    void reconnectVideo();
 
     bool isPractice() const { return info.practice; }
     bool isTeacher() const { return info.teacher; }

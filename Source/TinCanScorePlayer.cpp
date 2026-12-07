@@ -55,8 +55,10 @@ bool ScorePlayer::load()
     return true;
 }
 
-void ScorePlayer::play(std::vector<ScoreNote> notes, double endBeat, int program, bool followMetronome, double loopGap)
+void ScorePlayer::play(std::vector<ScoreNote> notes, double endBeat, int program, bool followMetronome, double loopGap,
+                       double startBeat)
 {
+    if (!std::isfinite(startBeat) || startBeat < 0.0 || followMetronome) startBeat = 0.0;
     // a VST3 instrument plays without the SoundFont (T-086)
     const bool sf = load();
     if (!sf && !instrument) return;
@@ -71,9 +73,10 @@ void ScorePlayer::play(std::vector<ScoreNote> notes, double endBeat, int program
         request.schedule = std::move(s);
         request.preset = jmax(0, index);
         request.follow = followMetronome;
+        request.startBeat = startBeat;
     }
     playing = true;
-    position = followMetronome ? -1.0e9 : 0.0;
+    position = followMetronome ? -1.0e9 : startBeat;
 }
 
 void ScorePlayer::stop()
@@ -249,7 +252,7 @@ void ScorePlayer::process(AudioBuffer<float> & out, int numChannels, int numSamp
             follow = request.follow;
             active = true;
             anchored = false;
-            ownBeat = 0.0;
+            ownBeat = request.startBeat;
             waitBlocks = 0;
         }
     }

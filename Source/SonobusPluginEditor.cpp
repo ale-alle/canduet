@@ -2025,6 +2025,37 @@ void SonobusAudioProcessorEditor::timerCallback(int timerid)
 
         TinCan::auditTooltipsIfAsked(TinCan::getDataFolder());   // T-099 development aid
 
+        // owner 2026-12-07: a sound card plugged in and chosen during a lesson gave silence until the app
+        // was restarted. A change of device (or its rate or buffer) in a lesson joins the room again by
+        // itself, 2 s after the last change, like the Reconnect button does.
+        if (getAudioDeviceManager) {
+            if (auto * dm = getAudioDeviceManager()) {
+                String sig;
+                if (auto * dev = dm->getCurrentAudioDevice()) {
+                    auto setup = dm->getAudioDeviceSetup();
+                    sig << setup.inputDeviceName << "|" << setup.outputDeviceName << "|" << dev->getCurrentSampleRate()
+                        << "|" << dev->getCurrentBufferSizeSamples() << "|" << dev->getActiveInputChannels().toString(2)
+                        << "|" << dev->getActiveOutputChannels().toString(2);
+                }
+                if (sig != mDeviceSignature || !mDeviceSignatureKnown) {
+                    const bool first = !mDeviceSignatureKnown;
+                    mDeviceSignature = sig;
+                    mDeviceSignatureKnown = true;
+                    // a device unplugged (none for a moment) and another chosen counts too
+                    if (!first && sig.isNotEmpty()) {
+                        SonobusAudioProcessor::logConnectionStep("sound device changed");
+                        mDeviceChangedAt = nowstamp;
+                    }
+                }
+                // not while Set up your sound is open (it tries devices one after another): when it closes
+                if (mDeviceChangedAt > 0.0 && nowstamp - mDeviceChangedAt >= 2.0 && !mAudioSetupWindow) {
+                    mDeviceChangedAt = 0.0;
+                    if (mLessonView && !mLessonView->isPractice()) reconnectLesson(false, false);
+                }
+            }
+        }
+        checkPendingJoin();
+
         if (!tooltipWindow && getParentComponent()) {
             Component* dw = this; //this->findParentComponentOfClass<DocumentWindow>();
             if (!dw)
@@ -2779,6 +2810,49 @@ void SonobusAudioProcessorEditor::updateSliderSnap()
     mInputChannelsContainer->applyToAllSliders(snapset);
 }
 
+
+// Owner 2026-12-07: a student pressed Join lesson on the website before signing in to the app; the app
+// joined the room with the browser's ticket while it still showed the sign-in page, so the teacher saw and
+// heard them first. Now a link from outside the app joins only when the app's own page says someone is
+// signed in, and only once nothing else is in front (Set up your sound, a lesson or Practice). Until then
+// the page shows "sign in to join your lesson". Tickets live 2 minutes: an older one isn't used, the page
+// asks the person to press Join lesson instead (a fresh ticket, for the account signed in here).
+void SonobusAudioProcessorEditor::joinFromLink(const String & url)
+{
+    if (!mHomeView) {
+        // no start menu (WebView2 missing, or a development build): as before
+        handleTinCanURL(url);
+        return;
+    }
+    if (mLessonView && !mLessonView->isPractice()) {
+        toFront(true);   // already in a lesson: this window shows it
+        return;
+    }
+    SonobusAudioProcessor::logConnectionStep("join link: waiting for sign-in");
+    mPendingJoinUrl = url;
+    mPendingJoinSince = Time::getMillisecondCounterHiRes() * 1e-3;
+    mHomeView->tellJoinWaiting(true);
+    if (mLessonView) mLessonView->showToast(TRANS("Your lesson is waiting: end Practice to join it."), 10000);
+    checkPendingJoin();
+}
+
+void SonobusAudioProcessorEditor::checkPendingJoin()
+{
+    if (mPendingJoinUrl.isEmpty() || !mHomeView) return;
+    const double age = Time::getMillisecondCounterHiRes() * 1e-3 - mPendingJoinSince;
+    if (age > 100.0) {
+        SonobusAudioProcessor::logConnectionStep("join link: too old, not used");
+        mPendingJoinUrl.clear();
+        mHomeView->tellJoinWaiting(false, true);
+        return;
+    }
+    if (mHomeView->getSignedIn() != 1 || mLessonView || mAudioSetupWindow || mTicketRedeemer) return;
+    auto url = mPendingJoinUrl;
+    mPendingJoinUrl.clear();
+    mHomeView->tellJoinWaiting(false);
+    SonobusAudioProcessor::logConnectionStep("join link: signed in, joining");
+    handleTinCanURL(url);
+}
 
 void SonobusAudioProcessorEditor::handleTinCanURL(const String & urlstr)
 {
@@ -3610,6 +3684,31 @@ TinCan::TempoShare & SonobusAudioProcessorEditor::getTempoShare()
     return *mTempoShare;
 }
 
+void SonobusAudioProcessorEditor::reconnectLesson(bool restartDevice, bool video)
+{
+    if (!mLessonView) return;
+    SonobusAudioProcessor::logConnectionStep(restartDevice ? "reconnect: button" : "reconnect: device changed");
+    if (restartDevice && getAudioDeviceManager) {
+        // the same device, closed and opened again: what restarting the app did for it
+        if (auto * dm = getAudioDeviceManager()) {
+            if (dm->getCurrentAudioDevice() != nullptr) {
+                dm->closeAudioDevice();
+                dm->restartLastAudioDevice();
+            }
+            mDeviceSignatureKnown = false;   // taken again on the next tick without counting as a change
+            mDeviceChangedAt = 0.0;
+        }
+    }
+    if (mLessonView->isPractice()) {
+        mLessonView->showToast(TRANS("Your sound was started again."), 4000);
+        return;
+    }
+    const bool rejoining = processor.reconnectLesson();
+    if (video) mLessonView->reconnectVideo();
+    mLessonView->showToast(rejoining ? TRANS("Reconnecting your sound and video. The others drop out for a few seconds.")
+                                     : TRANS("Reconnecting your video. Your sound was started again."), 6000);
+}
+
 void SonobusAudioProcessorEditor::closeLessonVideo()
 {
     // the score goes with the lesson (save it first to keep it), and so does the shared tempo's counter
@@ -3658,7 +3757,22 @@ void SonobusAudioProcessorEditor::createHomeView()
 
     Component::SafePointer<SonobusAudioProcessorEditor> safeThis(this);
     TinCan::HomeView::Hooks hooks;
-    hooks.join = [safeThis](const String & url) { if (safeThis) safeThis->handleTinCanURL(url); };
+    // Join lesson in the app's own My lessons: signed in there, so straight away (a waiting link is dropped)
+    hooks.join = [safeThis](const String & url) {
+        if (!safeThis) return;
+        if (safeThis->mPendingJoinUrl.isNotEmpty()) {
+            safeThis->mPendingJoinUrl.clear();
+            if (safeThis->mHomeView) safeThis->mHomeView->tellJoinWaiting(false);
+        }
+        safeThis->handleTinCanURL(url);
+    };
+    hooks.authChanged = [safeThis]() { if (safeThis) safeThis->checkPendingJoin(); };
+    hooks.joinCancelled = [safeThis]() {
+        if (!safeThis) return;
+        SonobusAudioProcessor::logConnectionStep("join link: cancelled");
+        safeThis->mPendingJoinUrl.clear();
+        if (safeThis->mHomeView) safeThis->mHomeView->tellJoinWaiting(false);
+    };
     hooks.setup = [safeThis]() { if (safeThis) safeThis->showAudioSetup(true); };
     hooks.practice = [safeThis]() { if (safeThis) safeThis->startPractice(); };
     mHomeView = TinCan::HomeView::create(std::move(hooks));
@@ -3751,6 +3865,7 @@ TinCan::LessonView::Hooks SonobusAudioProcessorEditor::makeLessonHooks()
     h.scoreWindow = [safeThis](bool create) -> TinCan::DockableWindow * { return safeThis ? safeThis->getScoreWindow(create) : nullptr; };
     getTempoShare();   // watching the tempo from the start of the lesson
     h.openSetup = [safeThis]() { if (safeThis) safeThis->showAudioSetup(true); };
+    h.reconnect = [safeThis]() { if (safeThis) safeThis->reconnectLesson(true, true); };
     h.openSettings = [safeThis]() {
         // after the click returns: the box floats above the page as a window of its own
         MessageManager::callAsync([safeThis]() { if (safeThis && !safeThis->settingsCalloutBox) safeThis->showSettings(true); });
@@ -3848,7 +3963,8 @@ TinCan::LessonView::Hooks SonobusAudioProcessorEditor::makeLessonHooks()
 void SonobusAudioProcessorEditor::handleURL(const String & urlstr)
 {
     if (TinCan::isTinCanURL(urlstr)) {
-        handleTinCanURL(urlstr);
+        // a link from the browser (or the one that started the app): only once the app is signed in
+        joinFromLink(urlstr);
         return;
     }
 

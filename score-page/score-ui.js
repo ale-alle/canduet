@@ -23,6 +23,10 @@
 // Peer messages (each under 3000 bytes):
 //   {k:"ops", ops:[...]}   new changes, or part of a whole score sent to repair a difference
 //   {k:"sum", d}           fingerprint of my copy, every 2 s; a different one makes both send all
+//   {k:"play", from, to, loop, n, by, d, bpm, at}   Play pressed (T-098); d: fingerprint of the notes
+//                          played, bpm: the tempo, at: the beat the music had reached when sent
+//   {k:"stop"}             Stop pressed
+//   {k:"resync"}           "my copy differs from yours": both send the whole score now
 "use strict";
 
 (function () {
@@ -195,7 +199,11 @@
   // sharing with the others in the lesson
   // ---------------------------------------------------------------------------
   const MAX_MSG = 2900;
+  // owner 2026-12-07: a big piece went out as hundreds of messages at once and many were lost, so the
+  // copies could stay different. Messages now leave at most PER_TICK every 50 ms (about 115 KB/s).
+  const PER_TICK = 2;
   const enc = new TextEncoder();
+  let outMsgs = [];
   let outQueue = [];
   let peers = [];
   let lastHeard = 0, lastHeardFrom = "";
@@ -210,7 +218,7 @@
   function sendOps(ops) {
     let batch = [], size = 20;
     const flush = () => {
-      if (batch.length) send({ t: "send", data: JSON.stringify({ k: "ops", ops: batch }) });
+      if (batch.length) outMsgs.push(JSON.stringify({ k: "ops", ops: batch }));
       batch = []; size = 20;
     };
     for (const op of ops) {
@@ -224,13 +232,16 @@
 
   setInterval(() => {
     if (outQueue.length) { const ops = outQueue; outQueue = []; sendOps(ops); }
+    for (let i = 0; i < PER_TICK && outMsgs.length; i++) send({ t: "send", data: outMsgs.shift() });
   }, 50);
 
-  function sendFull() {
-    const now = Date.now();
-    if (now - fullSentAt < fullBackoff) return;
-    fullSentAt = now;
-    fullBackoff = Math.min(fullBackoff * 2, 60000);  // if copies still differ, back off
+  // now: someone asked (their Play didn't match ours), so the wait is skipped
+  function sendFull(now) {
+    if (outMsgs.length) return;   // still sending: the copy may well match once it's all there
+    const t = Date.now();
+    if (!now && t - fullSentAt < fullBackoff) return;
+    fullSentAt = t;
+    fullBackoff = Math.min(fullBackoff * 2, 15000);  // if copies still differ, back off (at most 15 s)
     const ops = S.snapshotOps(state);
     // newest tombstones only, so a long lesson doesn't resend thousands of removals
     const removes = ops.filter((o) => o.type === "removeNote" || o.type === "removeMeasure").sort((a, b) => b.ts - a.ts).slice(0, 1500);
@@ -260,7 +271,10 @@
           if (op.type === "setNote" && !known) remoteFresh.set(op.id, Date.now());
         }
       }
-      if (changed) { fixSelection(); render(); }
+      if (changed) { fixSelection(); render(); retryFollow(); }
+    }
+    else if (msg.k === "resync") {
+      sendFull(true);
     }
     else if (msg.k === "play" && typeof msg.from === "string" && msg.from.length <= 64 && (msg.to === null || (typeof msg.to === "string" && msg.to.length <= 64))) {
       // T-098: the other person pressed Play: the same bars here, on this computer's own sound. If we
@@ -268,9 +282,18 @@
       const theirN = Number.isInteger(msg.n) ? msg.n : 0;
       const recent = announced && Date.now() - announced.at < 2000 && playing && !playingWith;
       const weLead = recent && (announced.n > theirN || (announced.n === theirN && myName > String(msg.by || lastHeardFrom)));
-      if (!rec && !weLead) startPlay({ from: msg.from, to: msg.to, loop: msg.loop === true, by: lastHeardFrom });
+      if (!rec && !weLead) {
+        pendingFollow = null;
+        const spec = { from: msg.from, to: msg.to, loop: msg.loop === true, by: lastHeardFrom,
+          d: typeof msg.d === "string" ? msg.d.slice(0, 32) : "",
+          bpm: typeof msg.bpm === "number" && msg.bpm >= 10 && msg.bpm <= 400 ? msg.bpm : 0,
+          at: typeof msg.at === "number" && msg.at >= 0 && msg.at < 64 ? msg.at : 0,
+          heard: Date.now() };
+        startPlay(spec);
+      }
     }
     else if (msg.k === "stop") {
+      pendingFollow = null;
       if (playing && !rec) stopPlay(true);
     }
     else if (msg.k === "sum" && typeof msg.d === "string") {
@@ -1251,8 +1274,12 @@
   // (measure ids; to null = to the end). It starts at once, with no count-in, and isn't sent back.
   // With lead: true it's ours to play and tell the others (Loop pressed while following, QA M3).
   function startPlay(spec) {
+    // owner 2026-12-07: the view is made here, not taken from the last drawing. Drawing waits for the
+    // next frame, which never comes while the Score is hidden, so a hidden Score played an old copy.
+    if (host) lastView = S.view(state);
     if (!host || !lastView || !lastView.measures.length) return false;
     const following = !!spec && !spec.lead;
+    if (!following) pendingFollow = null;
     // T-093: the chosen bars only, or from the selected bar to the end
     const ms = lastView.measures, span = spec ? null : barSpan();
     let from, last;
@@ -1286,8 +1313,34 @@
       .map((e) => [+(e.beat - from.beat).toFixed(6), +Math.min(S.soundingLength(e), to - e.beat).toFixed(6), e.midi])
       .filter((e) => e[1] > 0 && e[2] >= 0 && e[2] <= 127);
     const quarters = (from.time[0] * 4) / from.time[1];
+    // owner 2026-12-07: never play different music from the person who pressed Play. Their message has
+    // a fingerprint of the notes they play; if ours differs, our copy is behind: ask for theirs, and
+    // join in when it has arrived.
+    const d = playDigest(evs, to - from.beat, gap);
+    let startAt = 0;
+    if (following && spec.d) {
+      if (spec.d !== d) {
+        if (!spec.late) {
+          sendPeer({ k: "resync" });
+          sendFull(true);
+          flash("Your copy of the score is different from " + String(spec.by || "theirs").slice(0, 80) + "'s, so it isn't playing along. Their copy is on its way; it joins in when it matches.");
+        }
+        pendingFollow = spec;
+        return false;
+      }
+      // the same tempo as theirs (both metronomes follow), and in at the beat their music has reached
+      // (what was sent, plus the time since if we had to wait for the score)
+      const bpm = spec.bpm || tempo;
+      if (spec.bpm && Math.round(spec.bpm) !== tempo) { setTempo(spec.bpm); send({ t: "tempo", bpm: tempo }); }
+      const waited = spec.late ? Math.max(0, Date.now() - spec.heard) : 0;
+      startAt = (spec.at || 0) + waited / 60000 * bpm;
+      const period = gap ? to - from.beat + gap : 0;
+      if (period) startAt %= period;   // passes are the same, and each starts on a bar line
+      else if (startAt >= to - from.beat) { pendingFollow = null; flash("The music " + String(spec.by || "").slice(0, 80) + " played has already ended."); return false; }
+    }
+    pendingFollow = null;
     send({
-      t: "play", events: evs.slice(0, 20000), end: to - from.beat,
+      t: "play", events: evs.slice(0, 20000), end: to - from.beat, start: startAt,
       bpb: Number.isInteger(quarters) ? quarters : 0,
       click: following ? false : $("#click").getAttribute("aria-pressed") === "true",
       program: 0,   // piano (the sound picker is gone for now, owner 2026-11-17)
@@ -1304,7 +1357,7 @@
     // T-098: told to the others once the music really starts (after any count-in), so they start with it.
     // n settles who leads when both press Play at once (QA M2): the higher number, then the name.
     current = { from: from.id, to: spec ? spec.to : (span ? last.id : null), loop: useLoop };
-    announce = following ? null : { ...current, n: Math.floor(Math.random() * 1e9) };
+    announce = following ? null : { ...current, n: Math.floor(Math.random() * 1e9), d, bpm: tempo };
     playingWith = following ? String(spec.by || "").slice(0, 80) : "";
     if (following) loop = useLoop;   // the Loop button shows what's playing
     render();
@@ -1318,6 +1371,25 @@
   let playingWith = "";    // whose Play we're following (T-098)
   let passStarted = false;   // the first pass has begun (before it, no "Break" in the status)
   let playFrom = 0;
+  let pendingFollow = null;   // someone's Play we couldn't follow yet: our copy was different (owner 2026-12-07)
+
+  // a short fingerprint of what a Play plays (FNV-1a over the notes, length and loop break)
+  function playDigest(evs, end, gap) {
+    const text = JSON.stringify([evs, +end.toFixed(6), +gap.toFixed(6)]);
+    let h = 0x811c9dc5;
+    for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+    return h.toString(36) + "." + evs.length;
+  }
+  // more of their score arrived: play along now if it matches, from where their music is by now
+  function retryFollow() {
+    if (!pendingFollow || rec) return;
+    if (Date.now() - pendingFollow.heard > 30000) {
+      pendingFollow = null;
+      flash("Couldn't play along: the two copies of the score still differ. Press Play to play from yours.");
+      return;
+    }
+    startPlay({ ...pendingFollow, late: true });
+  }
 
   // The Score's three tabs (owner 2026-11-29, T-098). The last one used is remembered on this computer.
   function showTab(id, focus) {
@@ -2629,7 +2701,7 @@
             playPos = m.beat >= 0 && (playTo === null || m.beat < playTo - 1e-6) ? m.beat + playFrom : null;
             if (playPos !== null) passStarted = true;
             if (announce && m.beat >= 0 && !rec) {
-              sendPeer({ k: "play", ...announce, by: myName });
+              sendPeer({ k: "play", ...announce, by: myName, at: +m.beat.toFixed(4) });
               announced = { n: announce.n, at: Date.now() };
               announce = null;
             }

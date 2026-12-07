@@ -25,6 +25,11 @@
 //   {"t":"practice"}                               Practice mode: the lesson window on your own (T-075)
 //   {"t":"open","url":…}   in the normal browser: a Stripe page, or a page of the site that isn't
 //                             part of the start menu (contact, policies)
+//   {"t":"auth","in":true|false}   whether someone is signed in here (on load and on every change)
+//   {"t":"joinCancel"}             the person cancelled a join link that was waiting for sign-in
+// Messages to the page:
+//   {"t":"joinWaiting","on":bool,"expired":bool}   a Join lesson link from the browser waits for sign-in
+//                             (owner 2026-12-07: no lesson connection before the app shows who is signed in)
 namespace TinCan {
 
 // TINCAN_HOME_PAGE (https, or http to localhost, for development), else <api base>/my-lessons
@@ -41,6 +46,8 @@ public:
         std::function<void(const String & joinUrl)> join;   // a canduet://join link
         std::function<void()> setup;
         std::function<void()> practice;   // Practice mode (T-075)
+        std::function<void()> authChanged;   // getSignedIn() changed
+        std::function<void()> joinCancelled;
     };
 
     // nullptr when WebView2 can't start on this computer (the app then keeps SonoBus's window)
@@ -49,6 +56,12 @@ public:
 
     // load My lessons again (after a lesson, so Join and the times are fresh)
     void reload();
+
+    // 1 signed in, 0 signed out, -1 not known yet (the page hasn't said: still loading, or offline)
+    int getSignedIn() const { return signedIn; }
+
+    // shows or hides the page's "sign in to join your lesson" note
+    void tellJoinWaiting(bool waiting, bool expired = false);
 
     void resized() override;
     void paint(Graphics & g) override;
@@ -63,6 +76,7 @@ private:
 
     Hooks hooks;
     String page;
+    int signedIn = -1;
     std::unique_ptr<Browser> browser;
     std::unique_ptr<Offline> offline;
 

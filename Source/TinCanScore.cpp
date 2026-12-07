@@ -365,7 +365,11 @@ void ScoreWindow::play(const var & m)
     // the music keeps in step with a metronome that's running: with Click, after its count-in; with a
     // metronome you started yourself, from its next bar (owner 2026-11-30). A follower starts at once.
     const bool followMet = !join && (click || isMetronomeOn());
-    player.play(std::move(notes), end, program, followMet, loopGap);
+    // following someone else's Play (owner 2026-12-07): in at the beat their music had reached
+    double start = join ? (double) m.getProperty("start", var(0.0)) : 0.0;
+    const double span = loopGap > 0.0 ? end + loopGap : end;
+    if (!std::isfinite(start) || start < 0.0 || start >= span) start = 0.0;
+    player.play(std::move(notes), end, program, followMet, loopGap, start);
     // T-098: started by someone else's Play: a running metronome lines up with it (after the play is
     // handed over, so the processor never lines it up with the old one, QA L1)
     if (join) processor.requestMetronomeResync();

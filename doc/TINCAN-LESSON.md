@@ -79,6 +79,14 @@ For design checks without the app, open `lesson.html#demo=1` in a browser. The o
 - **Offline:** if the site can't be reached, a native screen says so, with Try again and Set up your sound.
 - **Fallbacks:** without WebView2, or with `TINCAN_DEV_CONNECT=1`, SonoBus's window stays.
 
+## Join links wait for sign-in (owner 2026-12-07)
+
+A Join lesson link from the browser (or the one that starts the app) joins only when the start menu's page says someone is signed in (`{"t":"auth","in":true}`, sent by the site's `AppBridge` on load and on every change), and only once nothing else is in front (Set up your sound, Practice, another lesson). Until then the page shows "Sign in to join your lesson" with *Don't join* (`{"t":"joinWaiting"}` / `{"t":"joinCancel"}`). Tickets live 2 minutes, so a link older than 100 s isn't used: the page asks the person to press Join lesson (a fresh ticket for the account signed in here). Join lesson in the app's own My lessons joins at once, as before. Before this, the app joined with the browser's ticket while it still showed the sign-in page, and the teacher saw and heard the student first. Steps go to `connection-log.txt` ("join link: …").
+
+## Reconnect (owner 2026-12-07)
+
+**Reconnect** in the lesson bar (and in the "couldn't reach the lesson room" box) asks first, then closes and reopens the sound device, leaves the lesson room and joins it again with the same lesson details (`SonobusAudioProcessor::reconnectLesson`, the path a dropped server takes, so the lesson window stays), and leaves and rejoins the video room with the same link (camera as it was; a screen share stops). In Practice it only restarts the sound device. A change of sound device during a lesson (another device, rate, buffer or channels, e.g. a sound card plugged in and chosen in Settings) rejoins the lesson room by itself 2 s after the last change, not while Set up your sound is open. A recording in progress stops, as when the server drops. Before this, choosing a newly plugged-in interface during a lesson gave silence until the app was restarted and the lesson joined again.
+
 ## Practice mode (T-075)
 - **Getting in:** **Practise on your own**, on My lessons in the app, or **Practise** on the offline screen. Practice mode is the lesson window with nobody else and no connection.
 - **What's different:** your camera fills the people area, with no string, connection label, Share, Chat or waiting card. **Leave** becomes **End practice**.

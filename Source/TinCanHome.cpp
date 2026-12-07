@@ -99,6 +99,18 @@ public:
         auto url = m.getProperty("url", var()).toString();
 
         if (type == "join" && isTinCanURL(url)) join(url);
+        else if (type == "auth") {
+            const int now = (bool) m.getProperty("in", var(false)) ? 1 : 0;
+            if (now != owner.signedIn) {
+                owner.signedIn = now;
+                SafePointer<HomeView> safe(&owner);
+                MessageManager::callAsync([safe]() { if (safe && safe->hooks.authChanged) safe->hooks.authChanged(); });
+            }
+        }
+        else if (type == "joinCancel") {
+            SafePointer<HomeView> safe(&owner);
+            MessageManager::callAsync([safe]() { if (safe && safe->hooks.joinCancelled) safe->hooks.joinCancelled(); });
+        }
         else if (type == "setup") {
             SafePointer<HomeView> safe(&owner);
             MessageManager::callAsync([safe]() { if (safe && safe->hooks.setup) safe->hooks.setup(); });
@@ -227,6 +239,15 @@ HomeView::HomeView(Hooks hooks_) : hooks(std::move(hooks_)), page(getHomePage())
 
 HomeView::~HomeView() = default;
 
+void HomeView::tellJoinWaiting(bool waiting, bool expired)
+{
+    DynamicObject::Ptr m = new DynamicObject();
+    m->setProperty("t", "joinWaiting");
+    m->setProperty("on", waiting);
+    m->setProperty("expired", expired);
+    browser->postWebMessage(JSON::toString(var(m.get()), true));
+}
+
 void HomeView::reload()
 {
     showOffline(false);
@@ -268,6 +289,7 @@ class HomeView::Offline : public Component {};
 std::unique_ptr<HomeView> HomeView::create(Hooks) { return nullptr; }
 HomeView::~HomeView() = default;
 void HomeView::reload() {}
+void HomeView::tellJoinWaiting(bool, bool) {}
 void HomeView::visibilityChanged() {}
 void HomeView::resized() {}
 void HomeView::paint(Graphics &) {}

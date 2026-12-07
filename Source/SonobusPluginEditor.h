@@ -177,6 +177,8 @@ public:
     // Tin Can: canduet://join?ticket=... from the website's Join lesson button
     void handleTinCanURL(const String & urlstr);
     void closeLessonVideo();
+    // the lesson window's Reconnect (owner 2026-12-07): sound device, lesson room and video, without leaving
+    void reconnectLesson(bool restartDevice, bool video);
     bool isInLessonRoom() const { return processor.hasLessonKey(); }
     String getDisplayGroupName() const { return mLessonTitle.isNotEmpty() ? mLessonTitle : TRANS("Lesson room"); }
 
@@ -623,6 +625,15 @@ private:
     bool mBoardToldThisLesson = false;         // "X is using the Board" shown once (T-103)
     void handleScoreMessages();
     String mLessonTitle;
+    // the sound device in use, to notice it changing during a lesson (then the room is joined again)
+    String mDeviceSignature;
+    bool mDeviceSignatureKnown = false;   // false at start and after Reconnect restarted the device
+    double mDeviceChangedAt = 0.0;
+    // a canduet:// link from the browser waits here until the app's own sign-in is known (owner 2026-12-07)
+    String mPendingJoinUrl;
+    double mPendingJoinSince = 0.0;
+    void joinFromLink(const String & url);
+    void checkPendingJoin();
 
     // lesson recording with everyone's consent, highlights and summaries (T-045, T-046)
     enum class RecordingCause { Local, Remote, Joined, Left, Timer };
